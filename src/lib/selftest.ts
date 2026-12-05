@@ -7,6 +7,7 @@ import { optionStrikes, pnlAt, summarize, switchLegKind } from './position.ts'
 import { tooltipWidth } from './format.ts'
 import { computeGreeksScenarios, GREEKS_PRESETS } from './greeksScenarios.ts'
 import { filterGlossary, GLOSSARY } from '../data/glossary.ts'
+import { LESSONS, PARTS, resolveLessonId } from '../data/lessons.ts'
 import type { Leg } from './types.ts'
 
 assert.ok(Math.abs(normCdf(0) - 0.5) < 1e-6)
@@ -165,5 +166,41 @@ for (const entry of GLOSSARY) {
 assert.ok(filterGlossary('iv').some((g) => g.id === 'iv'))
 assert.ok(filterGlossary('行权').length >= 1)
 assert.equal(filterGlossary('').length, GLOSSARY.length)
+
+// 12-lesson curriculum, legacy ID mapping, and Lesson 8 equivalence math check
+assert.equal(PARTS.length, 4)
+assert.equal(LESSONS.length, 12)
+assert.equal(resolveLessonId('what-is'), 'what-is')
+assert.equal(resolveLessonId('naked-call'), 'verticals')
+assert.equal(resolveLessonId('collar'), 'protective-put')
+assert.equal(resolveLessonId('black-scholes'), 'price-drivers')
+assert.equal(resolveLessonId('does-not-exist'), undefined)
+
+const lessonCheckAnswers = new Set<number>()
+for (const lesson of LESSONS) {
+  assert.ok(presetById(lesson.preset), `missing preset ${lesson.preset} in ${lesson.id}`)
+  assert.ok(lesson.summary.trim().length > 8, `missing summary in ${lesson.id}`)
+  assert.ok(lesson.example.lines.length >= 2 && lesson.example.result.trim().length > 4, `missing example in ${lesson.id}`)
+  assert.ok(lesson.tryTasks.length >= 2, `need >= 2 tryTasks in ${lesson.id}`)
+  assert.ok(lesson.check.answer >= 0 && lesson.check.answer < lesson.check.choices.length, lesson.id)
+  lessonCheckAnswers.add(lesson.check.answer)
+  for (const extra of lesson.also ?? []) {
+    assert.ok(presetById(extra), `missing also preset ${extra} in ${lesson.id}`)
+  }
+}
+assert.ok(lessonCheckAnswers.size >= 2, 'lesson check answers should vary across lessons')
+
+const eqLesson = LESSONS.find((l) => l.id === 'equivalent')!
+assert.ok(eqLesson && eqLesson.comparePairs && eqLesson.comparePairs.length === 2)
+for (const pair of eqLesson.comparePairs) {
+  const m = { ...DEFAULT_MARKET, ...pair.marketOverride }
+  const baseLegs: Leg[] = pair.baseLegs.map((l, i) => ({ ...l, id: `b-${i}` }))
+  const cmpLegs: Leg[] = pair.compareLegs.map((l, i) => ({ ...l, id: `c-${i}` }))
+  for (const s of [70, 90, 100, 110, 130]) {
+    const y1 = pnlAt(baseLegs, m, s, 45)
+    const y2 = pnlAt(cmpLegs, m, s, 45)
+    assert.ok(Math.abs(y1 - y2) < 0.06, `${pair.label} mismatch at ${s}: ${y1} vs ${y2}`)
+  }
+}
 
 console.log('selftest ok', { call: call.price.toFixed(4), delta: call.delta.toFixed(4) })
