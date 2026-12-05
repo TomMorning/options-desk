@@ -3,7 +3,9 @@ import { materialize, PRESETS, presetById } from '../data/presets.ts'
 import { recommend, type Stance } from '../data/decide.ts'
 import { DEFAULT_MARKET } from './market.ts'
 import { bsGreeks, normCdf } from './math.ts'
-import { pnlAt, summarize } from './position.ts'
+import { optionStrikes, pnlAt, summarize, switchLegKind } from './position.ts'
+import { tooltipWidth } from './format.ts'
+import { computeGreeksScenarios, GREEKS_PRESETS } from './greeksScenarios.ts'
 import type { Leg } from './types.ts'
 
 assert.ok(Math.abs(normCdf(0) - 0.5) < 1e-6)
@@ -100,5 +102,56 @@ assert.equal(condor.ids[0], 'iron-condor')
 const violent = recommend({ view: 'flat', move: 'violent', vol: 'sell', risk: 'capped', holds: 'cash' })
 assert.equal(violent.ids[0], 'long-straddle')
 assert.ok(violent.caution)
+
+// switchLegKind tests (bug fix: switching stock/call/put resets strike, dte, entry cleanly)
+const stockLeg: Leg = { id: 'l1', side: 'long', kind: 'stock', qty: 1, strike: 0, entry: 100, dte: 0 }
+const switchedToCall = switchLegKind(stockLeg, 'call', DEFAULT_MARKET)
+assert.equal(switchedToCall.kind, 'call')
+assert.equal(switchedToCall.strike, 100)
+assert.equal(switchedToCall.dte, 45)
+assert.ok(switchedToCall.entry > 3 && switchedToCall.entry < 4.5, `call entry ${switchedToCall.entry}`)
+
+const switchedToPut = switchLegKind(switchedToCall, 'put', DEFAULT_MARKET)
+assert.equal(switchedToPut.kind, 'put')
+assert.equal(switchedToPut.strike, 100)
+assert.equal(switchedToPut.dte, 45)
+assert.ok(switchedToPut.entry > 2.5 && switchedToPut.entry < 4, `put entry ${switchedToPut.entry}`)
+assert.notEqual(switchedToPut.entry, switchedToCall.entry)
+
+const switchedBackStock = switchLegKind(switchedToPut, 'stock', { ...DEFAULT_MARKET, spot: 112.5 })
+assert.equal(switchedBackStock.kind, 'stock')
+assert.equal(switchedBackStock.strike, 0)
+assert.equal(switchedBackStock.dte, 0)
+assert.equal(switchedBackStock.entry, 112.5)
+
+// optionStrikes deduplication & sorting
+const ic = materialize(presetById('iron-condor')!)
+assert.deepEqual(optionStrikes(ic), [90, 95, 105, 110])
+assert.deepEqual(optionStrikes(covered), [105])
+
+// tooltipWidth scales dynamically to avoid clipping 100-share strings
+const wideTip = tooltipWidth(['标的 115.5', '到期 +1250.00 · 当前 +842.50'])
+assert.ok(wideTip >= 210, `expected tooltip width >= 210, got ${wideTip}`)
+
+// Greeks scenarios: Scenario 5 (price +2, IV -15pt) must genuinely lose money on ATM 45d and pre-earnings presets
+assert.equal(GREEKS_PRESETS.length, 4)
+const atmPreset = GREEKS_PRESETS[0]
+const earningsPreset = GREEKS_PRESETS[1]
+const atmScenarios = computeGreeksScenarios(
+  { spot: atmPreset.spot, strike: atmPreset.strike, dte: atmPreset.dte, iv: atmPreset.iv, r: DEFAULT_MARKET.r, q: 0, kind: 'call' },
+  'long',
+  100,
+)
+assert.equal(atmScenarios.length, 5)
+const atmCrush = atmScenarios.find((s) => s.id === 'up-iv-crush')!
+assert.ok(atmCrush.pnl < -30, `expected ATM 45d up+IV crush to lose > 30 per lot, got ${atmCrush.pnl}`)
+
+const earnScenarios = computeGreeksScenarios(
+  { spot: earningsPreset.spot, strike: earningsPreset.strike, dte: earningsPreset.dte, iv: earningsPreset.iv, r: DEFAULT_MARKET.r, q: 0, kind: 'call' },
+  'long',
+  100,
+)
+const earnCrush = earnScenarios.find((s) => s.id === 'up-iv-crush')!
+assert.ok(earnCrush.pnl < -50, `expected pre-earnings up+IV crush to lose > 50 per lot, got ${earnCrush.pnl}`)
 
 console.log('selftest ok', { call: call.price.toFixed(4), delta: call.delta.toFixed(4) })

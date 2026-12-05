@@ -1,5 +1,6 @@
-import { bsGreeks } from './math'
-import type { Greeks, Leg, Market } from './types'
+import { round2 } from './format'
+import { bsGreeks, bsPrice } from './math'
+import type { Greeks, Kind, Leg, Market } from './types'
 
 export type Summary = {
   mtm: number
@@ -17,6 +18,36 @@ export type Summary = {
 
 export function signOf(leg: Leg) {
   return leg.side === 'long' ? 1 : -1
+}
+
+export function optionStrikes(legs: Leg[]) {
+  const set = new Set<number>()
+  for (const leg of legs) {
+    if (leg.kind !== 'stock' && leg.strike > 0) set.add(leg.strike)
+  }
+  return [...set].sort((a, b) => a - b)
+}
+
+export function switchLegKind(leg: Leg, nextKind: Kind, market: Market): Leg {
+  if (leg.kind === nextKind) return leg
+  if (nextKind === 'stock') {
+    return { ...leg, kind: 'stock', strike: 0, dte: 0, entry: round2(market.spot) }
+  }
+  const strike = leg.kind === 'stock' || leg.strike <= 0 ? round2(market.spot) : leg.strike
+  const dte = leg.kind === 'stock' || leg.dte <= 0 ? 45 : leg.dte
+  const T = Math.max(0, dte - market.daysForward) / 365
+  const entry = round2(
+    bsPrice({
+      S: market.spot,
+      K: strike,
+      T,
+      sigma: market.iv,
+      r: market.r,
+      q: market.q,
+      kind: nextKind,
+    }),
+  )
+  return { ...leg, kind: nextKind, strike, dte, entry }
 }
 
 export function nearestExpiry(legs: Leg[]) {
