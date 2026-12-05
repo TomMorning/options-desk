@@ -1,49 +1,49 @@
 import { useState } from 'react'
 import { recommend, type Stance } from '../data/decide'
-import { presetById } from '../data/presets'
+import { RISK_META, presetById } from '../data/presets'
 import { MiniSpark } from './MiniSpark'
 
 const QUESTIONS: { key: keyof Stance; label: string; options: { id: Stance[keyof Stance]; label: string }[] }[] = [
   {
     key: 'view',
-    label: '方向',
+    label: '1. 你对这只股票的方向看法？',
     options: [
       { id: 'up', label: '看涨' },
       { id: 'down', label: '看跌' },
-      { id: 'flat', label: '没有方向' },
+      { id: 'flat', label: '横盘 / 没方向' },
     ],
   },
   {
     key: 'move',
-    label: '幅度',
+    label: '2. 你觉得波动幅度会多大？',
     options: [
-      { id: 'mild', label: '温吞' },
-      { id: 'violent', label: '会走很远' },
+      { id: 'mild', label: '温和慢走 / 区间震荡' },
+      { id: 'violent', label: '会大幅拉升或暴跌' },
     ],
   },
   {
     key: 'vol',
-    label: '权利金',
+    label: '3. 觉得现在期权权利金贵不贵？',
     options: [
-      { id: 'sell', label: '偏贵，想卖' },
-      { id: 'buy', label: '便宜，想买' },
-      { id: 'skip', label: '不判断' },
+      { id: 'sell', label: '偏贵，倾向卖期权收钱' },
+      { id: 'buy', label: '便宜，倾向买期权布局' },
+      { id: 'skip', label: '拿不准 / 不判断' },
     ],
   },
   {
     key: 'risk',
-    label: '亏损',
+    label: '4. 你的亏损底线是什么？',
     options: [
-      { id: 'capped', label: '必须有底' },
-      { id: 'open', label: '尾部可以没有底' },
+      { id: 'capped', label: '最大亏损必须事先封死' },
+      { id: 'open', label: '可接受持股式下跌或高尾部风险' },
     ],
   },
   {
     key: 'holds',
-    label: '手里',
+    label: '5. 你手里现在持有这只股票吗？',
     options: [
-      { id: 'cash', label: '没有这只股票' },
-      { id: 'shares', label: '已经持有股票' },
+      { id: 'cash', label: '空仓（只有现金）' },
+      { id: 'shares', label: '已经持有 100 股以上' },
     ],
   },
 ]
@@ -61,9 +61,11 @@ export function Decide() {
   return (
     <div className="decide">
       <header className="page-intro">
-        <p className="eyebrow">决策台</p>
-        <h1>先说观点，再给形状。</h1>
-        <p className="lede">五个选择会立刻改写建议。它不替你下单，只把书里常见的结构对上你刚说的那句话，并指出哪两句话是拧着的。</p>
+        <p className="eyebrow">按观点选策略</p>
+        <h1>先说清楚你的观点，再匹配盈亏形状</h1>
+        <p className="lede">
+          不用死背几十个策略名字。选好下面五个条件，右侧会直接给出最贴合的结构，如果两个想法互相打架，也会提前提醒你。
+        </p>
       </header>
       <div className="decide-grid">
         <div className="qstack">
@@ -91,11 +93,15 @@ export function Decide() {
           {plan.ids.map((id) => {
             const preset = presetById(id)
             if (!preset) return null
+            const risk = RISK_META[preset.risk]
             return (
               <a className="rec" href={`#/lab/${id}`} key={id}>
                 <MiniSpark presetId={id} />
                 <span>
-                  <strong>{preset.name}</strong>
+                  <div className="rec-head">
+                    <strong>{preset.name}</strong>
+                    <span className={risk.cls}>{risk.label}</span>
+                  </div>
                   <small>{preset.blurb}</small>
                 </span>
               </a>

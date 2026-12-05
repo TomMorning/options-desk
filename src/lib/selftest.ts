@@ -51,6 +51,11 @@ for (const preset of PRESETS) {
   assert.ok(Number.isFinite(summary.mtm), preset.id)
   assert.ok(Math.abs(summary.mtm) < 0.35, `${preset.id} mtm ${summary.mtm}`)
   assert.ok(Number.isFinite(summary.greeks.delta), preset.id)
+  assert.ok(['capped', 'stock-down', 'unlimited'].includes(preset.risk), `${preset.id} missing risk`)
+  assert.ok(!preset.blurb.includes('主题对应') && !preset.blurb.includes('没有底'), `${preset.id} copy check`)
+  if (summary.openUpside === 'loss') {
+    assert.equal(preset.risk, 'unlimited', `${preset.id} has open upside loss so must be marked unlimited`)
+  }
 }
 
 assert.ok(summarize(materialize(presetById('calendar')!), DEFAULT_MARKET).greeks.vega > 0)

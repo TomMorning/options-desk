@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { PRESET_GROUPS, PRESETS, materialize, presetById } from '../data/presets'
+import { PRESET_GROUPS, PRESETS, RISK_META, materialize, presetById } from '../data/presets'
 import { bound, round2, signed } from '../lib/format'
-import { bsPrice } from '../lib/math'
 import { DEFAULT_MARKET } from '../lib/market'
-import { expiryLabel, summarize } from '../lib/position'
+import { bsPrice } from '../lib/math'
+import { expiryLabel, nearestExpiry, summarize, switchLegKind } from '../lib/position'
 import type { Kind, Leg, Market, Side } from '../lib/types'
 import { PayoffChart } from './PayoffChart'
 
@@ -37,7 +37,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
   const [presetId, setPresetId] = useState(initial)
   const [legs, setLegs] = useState<Leg[]>(() => materialize(presetById(initial)!))
   const [market, setMarket] = useState<Market>(DEFAULT_MARKET)
-  const [ghost, setGhost] = useState<{ legs: Leg[]; market: Market } | null>(null)
+  const [ghost, setGhost] = useState<{ legs: Leg[]; market: Market; label?: string } | null>(null)
   const [lot, setLot] = useState(false)
 
   useEffect(() => {
@@ -52,11 +52,17 @@ export function Lab({ routePreset }: { routePreset: string }) {
   const preset = presetById(presetId)
   const summary = summarize(legs, market)
   const scale = lot ? 100 : 1
+  const unitText = lot ? '1 张（100 股）' : '每股'
   const maxDte = Math.max(30, ...legs.map((leg) => leg.dte))
+  const nearDte = nearestExpiry(legs)
   const showScale = (n: number) => (n === Infinity || n === -Infinity ? n : n * scale)
 
   function patch(id: string, partial: Partial<Leg>) {
     setLegs((list) => list.map((leg) => (leg.id === id ? { ...leg, ...partial } : leg)))
+  }
+
+  function changeKind(id: string, nextKind: Kind) {
+    setLegs((list) => list.map((leg) => (leg.id === id ? switchLegKind(leg, nextKind, market) : leg)))
   }
 
   function reload() {
@@ -109,23 +115,24 @@ export function Lab({ routePreset }: { routePreset: string }) {
     ])
   }
 
-  const netLabel = summary.hasStock ? '净资金（含股票）' : summary.net >= 0 ? '净支付' : '净收入'
+  const netLabel = summary.hasStock ? '净投入资金（含股票）' : summary.net >= 0 ? '开仓净支出' : '开仓净收权利金'
+  const riskBadge = preset ? RISK_META[preset.risk] : null
 
   return (
     <div className="lab">
       <header className="page-intro">
-        <p className="eyebrow">实验台</p>
-        <h1>把策略拖成一张图。</h1>
+        <p className="eyebrow">策略实验台</p>
+        <h1>自由调整参数，看懂到期与今天的盈亏</h1>
         <p className="lede">
-          实线是{expiryLabel(legs)}的盈亏，虚线是按当前波动率重估的盯市。预设按标的 100、波动率 25% 的模型价成交，所以刚打开时盯市接近零。
+          黑色实线是{expiryLabel(legs)}的结果，橙色虚线是今天提前平仓大约盈亏。预设默认以标的 100 元、波动率 25% 成交，刚打开时盈亏接近 0。
         </p>
       </header>
 
       {!presetById(routePreset) && routePreset !== 'covered-call' && (
-        <p className="info-banner">没有这个策略，已打开备兑看涨。</p>
+        <p className="info-banner">没有找到这个策略，已为你打开备兑看涨。</p>
       )}
 
-      <div className="rail">
+      <div className="rail" aria-label="策略分类">
         {PRESET_GROUPS.map((group) => (
           <div className="rail-group" key={group}>
             <span>{group}</span>
@@ -142,53 +149,109 @@ export function Lab({ routePreset }: { routePreset: string }) {
         <section className="ticket">
           <div className="ticket-top">
             <div>
-              <p className="eyebrow">{preset?.chapter}</p>
-              <h2>{preset?.name}</h2>
+              <div className="rec-head">
+                <h2 style={{ margin: 0 }}>{preset?.name}</h2>
+                {riskBadge && <span className={riskBadge.cls}>{riskBadge.label}</span>}
+              </div>
               <p>{preset?.blurb}</p>
             </div>
             <div className="legend">
-              <span><i className="swatch exp" /> {expiryLabel(legs)}</span>
-              <span><i className="swatch mark" /> 盯市</span>
-              {ghost && <span><i className="swatch ghost" /> 对照</span>}
+              <span>
+                <i className="swatch" /> {expiryLabel(legs)}盈亏
+              </span>
+              <span>
+                <i className="swatch mark" /> 今天提前平仓
+              </span>
+              {ghost && (
+                <span>
+                  <i className="swatch ghost" /> {ghost.label || '已钉住对照'}
+                </span>
+              )}
             </div>
           </div>
+
           {legs.length ? (
-            <PayoffChart legs={legs} market={market} onSpot={(spot) => setMarket((m) => ({ ...m, spot }))} ghost={ghost} />
+            <PayoffChart
+              legs={legs}
+              market={market}
+              scale={scale}
+              onSpot={(spot) => setMarket((m) => ({ ...m, spot }))}
+              ghost={ghost}
+              label={`${preset?.name ?? '自定义策略'}盈亏图`}
+            />
           ) : (
-            <p className="empty-chart">先加一条腿，图才会出现。</p>
+            <p className="empty-chart">请先在下方添加至少一条合约，盈亏图才会显示。</p>
           )}
+
           <div className="scenarios">
-            <button type="button" onClick={() => setMarket((m) => ({ ...m, spot: round2(m.spot * 1.08) }))}>上涨 8%</button>
-            <button type="button" onClick={() => setMarket((m) => ({ ...m, spot: round2(m.spot * 0.92) }))}>下跌 8%</button>
-            <button type="button" onClick={() => setMarket((m) => ({ ...m, daysForward: Math.min(maxDte, m.daysForward + 14) }))}>
-              时间 +14 天
+            <button type="button" onClick={() => setMarket((m) => ({ ...m, spot: round2(m.spot * 1.08) }))}>
+              大涨 8%
             </button>
-            <button type="button" onClick={() => setMarket((m) => ({ ...m, iv: Math.min(0.8, m.iv + 0.08) }))}>波动率 +8 点</button>
-            <button type="button" onClick={() => setMarket((m) => ({ ...m, iv: Math.max(0.05, m.iv - 0.08) }))}>波动率 −8 点</button>
-            <button type="button" onClick={() => setGhost({ legs: legs.map((leg) => ({ ...leg })), market: { ...market } })}>
-              钉住到期曲线
+            <button type="button" onClick={() => setMarket((m) => ({ ...m, spot: round2(m.spot * 0.92) }))}>
+              大跌 8%
+            </button>
+            <button
+              type="button"
+              onClick={() => setMarket((m) => ({ ...m, daysForward: Math.min(maxDte, m.daysForward + 14) }))}
+            >
+              横盘 +14 天
+            </button>
+            {nearDte > 2 && (
+              <button
+                type="button"
+                onClick={() => setMarket((m) => ({ ...m, daysForward: Math.max(0, nearDte - 2) }))}
+              >
+                临近到期（剩 2 天）
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setMarket((m) => ({ ...m, iv: Math.max(0.05, round2(m.iv - 0.15)) }))}
+            >
+              财报后 IV 骤降 (−15%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMarket((m) => ({ ...m, iv: Math.min(0.8, round2(m.iv + 0.1)) }))}
+            >
+              恐慌 IV 飙升 (+10%)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setGhost({ legs: legs.map((leg) => ({ ...leg })), market: { ...market }, label: '旧参数对照' })
+              }
+            >
+              钉住当前曲线作对比
             </button>
             {ghost && (
               <button type="button" onClick={() => setGhost(null)}>
-                拿掉对照
+                清除对比线
               </button>
             )}
-            <button type="button" onClick={reload}>恢复预设</button>
+            <button type="button" onClick={reload}>
+              恢复初始参数
+            </button>
           </div>
+
           <div className="sliders">
             <label className="slider">
-              <span>标的价格 <b>{market.spot.toFixed(1)}</b></span>
+              <span>
+                标的价格 <b>{market.spot.toFixed(1)} 元</b>
+              </span>
               <input
                 type="range"
-                min={20}
-                max={200}
+                min={40}
+                max={180}
                 step={0.5}
-                value={Math.min(200, Math.max(20, market.spot))}
+                value={Math.min(180, Math.max(40, market.spot))}
                 onChange={(event) => setMarket((m) => ({ ...m, spot: Number(event.target.value) }))}
               />
             </label>
             <label className="slider">
-              <span>时间推进 <b>{market.daysForward} 天</b></span>
+              <span>
+                时间推进 <b>已过 {market.daysForward} 天</b>
+              </span>
               <input
                 type="range"
                 min={0}
@@ -199,7 +262,9 @@ export function Lab({ routePreset }: { routePreset: string }) {
               />
             </label>
             <label className="slider">
-              <span>波动率 <b>{(market.iv * 100).toFixed(1)}%</b></span>
+              <span>
+                隐含波动率 (IV) <b>{(market.iv * 100).toFixed(1)}%</b>
+              </span>
               <input
                 type="range"
                 min={0.05}
@@ -210,11 +275,14 @@ export function Lab({ routePreset }: { routePreset: string }) {
               />
             </label>
           </div>
+
           <details className="advanced">
-            <summary>利率与股息</summary>
+            <summary>进阶参数（无风险利率与股息率）</summary>
             <div className="sliders">
               <label className="slider">
-                <span>利率 <b>{(market.r * 100).toFixed(1)}%</b></span>
+                <span>
+                  利率 <b>{(market.r * 100).toFixed(1)}%</b>
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -225,7 +293,9 @@ export function Lab({ routePreset }: { routePreset: string }) {
                 />
               </label>
               <label className="slider">
-                <span>股息率 <b>{(market.q * 100).toFixed(1)}%</b></span>
+                <span>
+                  股息率 <b>{(market.q * 100).toFixed(1)}%</b>
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -237,110 +307,124 @@ export function Lab({ routePreset }: { routePreset: string }) {
               </label>
             </div>
           </details>
-          <p className="ticket-note">在图上按住拖动，价格线会跟着走。越过到期日的合约，按你假设的最终价格结算，中间没有模拟路径。</p>
+          <p className="ticket-note">
+            在图上按住左右拖动即可模拟股价变化。图表和右侧数字均按当前单位（{unitText}）同步显示。
+          </p>
         </section>
 
         <aside className="metrics">
           <div className="mtm">
-            <span>现在盯市 {lot ? '· 100 股' : '· 每股'}</span>
+            <span>今天提前平仓盈亏 · {unitText}</span>
             <strong className={summary.mtm >= 0 ? 'good' : 'bad'}>{signed(summary.mtm * scale)}</strong>
             <span>
-              {expiryLabel(legs)} {signed(summary.atExpiry * scale)}
+              {expiryLabel(legs)}盈亏 {signed(summary.atExpiry * scale)} 元
             </span>
           </div>
+
           {summary.openUpside === 'loss' && (
-            <p className="danger-banner">上方没有底。价格涨得越多，亏损越大。画面边缘的数字不是最大风险。</p>
+            <p className="danger-banner">
+              风险警示：股价暴涨时亏损无上限。图表最右侧只是坐标画到头了，真实亏损还会继续扩大。
+            </p>
           )}
           {summary.openUpside === 'profit' && (
-            <p className="info-banner">上方不封顶。最大亏损有限，最大盈利要靠价格继续往有利的方向走。</p>
+            <p className="info-banner">上涨盈利不封顶，最大亏损已锁死；需要股价走出足够涨幅覆盖成本。</p>
           )}
+
           <div className="metric">
             <span className="metric-label">最大盈利</span>
-            <b>{bound(showScale(summary.maxProfit))}</b>
+            <b className={summary.maxProfit > 0 ? 'good' : ''}>{bound(showScale(summary.maxProfit))}</b>
           </div>
           <div className="metric">
             <span className="metric-label">最大亏损</span>
-            <b>{bound(showScale(summary.maxLoss))}</b>
+            <b className={summary.maxLoss < 0 ? 'bad' : ''}>{bound(showScale(summary.maxLoss))}</b>
           </div>
           <div className="metric">
             <span className="metric-label">{netLabel}</span>
-            <b>{Math.abs(summary.net * scale).toFixed(2)}</b>
+            <b>{(Math.abs(summary.net) * scale).toFixed(2)} 元</b>
           </div>
           <div className="metric">
-            <span className="metric-label">盈亏平衡</span>
-            <b>{summary.breakevens.length ? summary.breakevens.map((be) => be.toFixed(1)).join(' / ') : '没有穿过零轴'}</b>
+            <span className="metric-label">盈亏平衡点</span>
+            <b>{summary.breakevens.length ? summary.breakevens.map((be) => be.toFixed(1)).join(' / ') : '无打平点'}</b>
           </div>
           {summary.pop !== null && (
             <div className="metric">
-              <span className="metric-label">到期盈利概率</span>
+              <span className="metric-label">模型估算到期盈利概率</span>
               <b>{Math.round(summary.pop * 100)}%</b>
             </div>
           )}
           {summary.pop === null && summary.mixedExpiry && (
-            <p className="fine">到期日不同，这里不报胜率，避免把远月也当成已经到期。</p>
+            <p className="fine">包含不同到期日，这里不估算到期盈利概率，避免把远月当成同时到期。</p>
           )}
-          {summary.pop !== null && <p className="fine">这是风险中性概率，不是你的真实胜率。</p>}
+
           <div className="greek-row">
-            <span>Δ {summary.greeks.delta.toFixed(2)}</span>
-            <span>Γ {summary.greeks.gamma.toFixed(3)}</span>
-            <span>V {summary.greeks.vega.toFixed(2)}</span>
-            <span>Θ {summary.greeks.theta.toFixed(2)}</span>
+            <span>Δ {signed(summary.greeks.delta * scale, lot ? 1 : 2)}</span>
+            <span>Γ {(summary.greeks.gamma * scale).toFixed(lot ? 2 : 3)}</span>
+            <span>V {signed(summary.greeks.vega * scale)}</span>
+            <span>Θ {signed(summary.greeks.theta * scale)}</span>
           </div>
-          <p className="fine">
-            标的涨 1 元，组合大约 {signed(summary.greeks.delta * scale)}。Vega 是波动率上升 1 个点，Theta 是过一天。
+          <p className="fine" style={{ marginTop: 8 }}>
+            按{unitText}估算：股价涨 1 元约变 {signed(summary.greeks.delta * scale)} 元；横盘过 1 天约变{' '}
+            {signed(summary.greeks.theta * scale)} 元；波动率涨 1% 约变 {signed(summary.greeks.vega * scale)} 元。
           </p>
+
           <label className="switch">
             <input type="checkbox" checked={lot} onChange={(event) => setLot(event.target.checked)} />
-            按 100 股一张换算
+            按 1 张（100 股）看真钱
           </label>
         </aside>
       </div>
 
       <div className="leg-head">
-        <h2>腿</h2>
+        <h2>合约明细</h2>
         <button type="button" className="btn btn-ghost" onClick={addLeg}>
-          加一条腿
+          + 添加一条合约
         </button>
       </div>
       <div className="legs">
         {legs.map((leg) => (
           <div className="leg" key={leg.id}>
-            <div className="seg" role="group" aria-label="买卖">
+            <div className="seg" role="group" aria-label="买卖方向">
               {(['long', 'short'] as Side[]).map((side) => (
                 <button key={side} type="button" aria-pressed={leg.side === side} onClick={() => patch(leg.id, { side })}>
                   {side === 'long' ? '买入' : '卖出'}
                 </button>
               ))}
             </div>
-            <div className="seg" role="group" aria-label="类型">
+            <div className="seg" role="group" aria-label="合约类型">
               {(['call', 'put', 'stock'] as Kind[]).map((kind) => (
-                <button key={kind} type="button" aria-pressed={leg.kind === kind} onClick={() => patch(leg.id, { kind })}>
+                <button key={kind} type="button" aria-pressed={leg.kind === kind} onClick={() => changeKind(leg.id, kind)}>
                   {kind === 'call' ? '看涨' : kind === 'put' ? '看跌' : '股票'}
                 </button>
               ))}
             </div>
             {leg.kind === 'stock' ? (
-              <Num label="成本" value={leg.entry} step={0.5} min={0} onChange={(entry) => patch(leg.id, { entry })} />
+              <Num label="持股成本" value={leg.entry} step={0.5} min={0} onChange={(entry) => patch(leg.id, { entry })} />
             ) : (
               <Num label="行权价" value={leg.strike} step={1} min={1} onChange={(strike) => patch(leg.id, { strike })} />
             )}
             {leg.kind !== 'stock' && (
-              <Num label="权利金" value={leg.entry} step={0.05} min={0} onChange={(entry) => patch(leg.id, { entry })} />
+              <Num label="权利金/股" value={leg.entry} step={0.05} min={0} onChange={(entry) => patch(leg.id, { entry })} />
             )}
-            <Num label="数量（股）" value={leg.qty} step={1} min={1} max={20} onChange={(qty) => patch(leg.id, { qty })} />
+            <Num label="份数" value={leg.qty} step={1} min={1} max={20} onChange={(qty) => patch(leg.id, { qty })} />
             {leg.kind !== 'stock' && (
               <Num label="到期天数" value={leg.dte} step={1} min={1} max={800} onChange={(dte) => patch(leg.id, { dte })} />
             )}
-            <button type="button" className="btn btn-tiny" onClick={() => align(leg)}>
-              对齐模型
+            <button type="button" className="btn-tiny" onClick={() => align(leg)}>
+              按模型重算权利金
             </button>
-            <button type="button" className="btn btn-tiny" onClick={() => setLegs((list) => list.filter((item) => item.id !== leg.id))}>
+            <button
+              type="button"
+              className="btn-tiny"
+              onClick={() => setLegs((list) => list.filter((item) => item.id !== leg.id))}
+            >
               删除
             </button>
           </div>
         ))}
       </div>
-      <p className="fine">数量按股计。真实股票期权合约通常是 100 股，右侧可以按一张换算。</p>
+      <p className="fine" style={{ marginTop: 10 }}>
+        份数 1 代表 1 股（勾选“按 1 张 100 股”后自动同步成 1 张标准期权合约 / 100 股股票）。切换股票或期权类型时会自动匹配合理默认值。
+      </p>
     </div>
   )
 }
