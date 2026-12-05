@@ -60,6 +60,14 @@ export const PRESETS: Preset[] = [
     legs: [opt('long', 'put', 100, 45)],
   },
   {
+    id: 'leaps-call',
+    name: 'LEAPS 长期看涨',
+    group: '方向',
+    risk: 'capped',
+    blurb: '买 1 年期深实值看涨（Delta 约 0.87），用不到四分之一本金模拟持股，前期时间损耗极慢。',
+    legs: [opt('long', 'call', 80, 365)],
+  },
+  {
     id: 'covered-call',
     name: '备兑看涨',
     group: '持股增强',
@@ -199,6 +207,14 @@ export const PRESETS: Preset[] = [
     risk: 'capped',
     blurb: '买远月低行权价看涨、卖近月高行权价看涨，既吃时间损耗也带一点看涨方向。',
     legs: [opt('long', 'call', 100, 90), opt('short', 'call', 105, 30)],
+  },
+  {
+    id: 'pmcc',
+    name: '穷人备兑 (PMCC)',
+    group: '时间',
+    risk: 'capped',
+    blurb: '用 1 年期深实值 LEAPS 看涨替代正股，再卖近月虚值看涨收租，小本金也能做备兑。',
+    legs: [opt('long', 'call', 80, 365), opt('short', 'call', 105, 30)],
   },
   {
     id: 'ratio-call',

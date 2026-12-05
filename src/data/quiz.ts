@@ -148,4 +148,17 @@ export const QUIZ: QuizItem[] = [
     lessonId: 'decision',
     presetId: 'bull-call',
   },
+  {
+    id: 'leaps-call-vs-stock',
+    prompt: '股价 $100 时，小李花 $2,415 买 1 张 1 年期 $80 深实值 LEAPS 看涨（替代花 $10,000 买 100 股）。关于这笔交易，哪句话最准确？',
+    choices: [
+      '和直接持股完全一样，就算连跌三年也能一直拿着等解套',
+      '占用资金少得多且前期时间损耗很慢，但仍有到期日、无股息，若到期跌破 $80 本金会 100% 归零',
+      '只要买入 LEAPS，以后任何时候卖出都绝对不会亏钱',
+    ],
+    answer: 1,
+    why: '深实值 LEAPS Call 靠高 Delta 和慢 Theta 模拟正股，资金效率高，但它不是永久股票——到期跌破行权价照样归零，也不能把买股的钱全部满仓加杠杆。',
+    lessonId: 'leaps-call',
+    presetId: 'leaps-call',
+  },
 ]

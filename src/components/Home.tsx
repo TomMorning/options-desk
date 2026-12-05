@@ -110,6 +110,7 @@ export function Home() {
   const { done, quizBest, reset } = useProgress()
   const next = LESSONS.find((lesson) => !done.includes(lesson.id)) ?? LESSONS[0]
   const nextIndex = LESSONS.findIndex((lesson) => lesson.id === next.id) + 1
+  const totalMinutes = LESSONS.reduce((sum, lesson) => sum + lesson.minutes, 0)
 
   return (
     <div className="home">
@@ -150,8 +151,8 @@ export function Home() {
 
       <section>
         <div className="section-head">
-          <h2>学习路线 · 四阶段 12 节</h2>
-          <span className="fine">全程约 65 分钟，右上角随时可查术语表</span>
+          <h2>学习路线 · 四阶段 {LESSONS.length} 节</h2>
+          <span className="fine">全程约 {totalMinutes} 分钟，右上角随时可查术语表</span>
         </div>
         <div className="path">
           {PARTS.map((part) => (
@@ -188,7 +189,7 @@ export function Home() {
         <a className="card" href="#/lab/covered-call">
           <p className="eyebrow">工具一</p>
           <h2>策略实验台</h2>
-          <p>21 套常见策略自由改行权价、到期日和波动率，支持一键按 100 股看真钱，还内置财报 IV 骤降等典型踩坑情景。</p>
+          <p>{PRESETS.length} 套常见策略自由改行权价、到期日和波动率，支持一键按 100 股看真钱，还内置财报 IV 骤降等典型踩坑情景。</p>
         </a>
         <a className="card" href="#/greeks">
           <p className="eyebrow">工具二</p>

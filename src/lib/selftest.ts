@@ -175,7 +175,17 @@ assert.equal(filterGlossary('').length, GLOSSARY.length)
 
 // 12-lesson curriculum, legacy ID mapping, and Lesson 8 equivalence math check
 assert.equal(PARTS.length, 4)
-assert.equal(LESSONS.length, 12)
+assert.equal(LESSONS.length, 13)
+assert.ok(LESSONS.some((l) => l.id === 'leaps-call'), 'missing leaps-call lesson')
+assert.equal(PRESETS.length, 23)
+assert.ok(presetById('leaps-call')?.legs[0].dte === 365, 'leaps-call preset must be 365d')
+const pmccPreset = presetById('pmcc')
+assert.ok(pmccPreset && pmccPreset.risk === 'capped', 'pmcc preset must exist and be capped')
+const pmccSum = summarize(materialize(pmccPreset!), DEFAULT_MARKET)
+assert.ok(80 + pmccSum.net < 105, `PMCC golden rule violated: 80 + ${pmccSum.net} >= 105`)
+assert.ok(GREEKS_PRESETS.some((p) => p.dte >= 365), 'GreeksBench should include a 365d+ LEAPS preset')
+assert.ok(filterGlossary('leaps').some((g) => g.id === 'leaps'))
+assert.ok(filterGlossary('pmcc').some((g) => g.id === 'pmcc'))
 assert.equal(resolveLessonId('what-is'), 'what-is')
 assert.equal(resolveLessonId('naked-call'), 'verticals')
 assert.equal(resolveLessonId('collar'), 'protective-put')
@@ -209,8 +219,9 @@ for (const pair of eqLesson.comparePairs) {
   }
 }
 
-// 15-question scenario quiz: balanced answer distribution & valid lesson/preset links
-assert.equal(QUIZ.length, 15)
+// 16-question scenario quiz: balanced answer distribution & valid lesson/preset links
+assert.equal(QUIZ.length, 16)
+assert.ok(QUIZ.some((q) => q.lessonId === 'leaps-call'), 'quiz should include a LEAPS question')
 const quizIds = new Set(QUIZ.map((q) => q.id))
 assert.equal(quizIds.size, QUIZ.length, 'quiz ids must be unique')
 const answerCounts = [0, 0, 0]
@@ -222,7 +233,7 @@ for (const q of QUIZ) {
   if (q.presetId) assert.ok(presetById(q.presetId), `${q.id} invalid presetId ${q.presetId}`)
 }
 assert.ok(
-  answerCounts[0] >= 4 && answerCounts[1] >= 4 && answerCounts[2] >= 4,
+  answerCounts[0] >= 5 && answerCounts[1] >= 5 && answerCounts[2] >= 5,
   `quiz answers must be evenly distributed, got ${JSON.stringify(answerCounts)}`,
 )
 

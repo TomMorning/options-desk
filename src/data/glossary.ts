@@ -121,6 +121,22 @@ export const GLOSSARY: GlossaryEntry[] = [
     example: '持有 100 股卖 1 张看涨是备兑；没持股直接卖看涨就是裸卖，风险完全不是一个量级。',
   },
   {
+    id: 'leaps',
+    term: 'LEAPS 长期期权',
+    en: 'Long-Term Equity Anticipation Securities',
+    group: '交易与风控',
+    plain: '到期时间通常在 1 年以上（1~2 年）的长期期权。美股里常买深实值 LEAPS 看涨（Delta 0.80 以上）来用较少资金替代正股持股。',
+    example: '股价 $100 时，买 1 张 1 年期 $80 看涨约花 $2,415，短线涨跌感受接近拿 87 股正股，但前期每天时间损耗很小。',
+  },
+  {
+    id: 'pmcc',
+    term: '穷人备兑（PMCC）',
+    en: "Poor Man's Covered Call",
+    group: '交易与风控',
+    plain: '本质上是长期对角价差：不花大钱买 100 股正股，而是先买 1 张远期深实值 LEAPS 看涨当底仓，再定期卖出近月虚值看涨收权利金。',
+    example: '买 365 天 $80 看涨（付 $24.15）+ 卖 30 天 $105 看涨（收 $1.15），净投入 $2,300 就能做出类似备兑收租的效果。',
+  },
+  {
     id: 'delta',
     term: 'Delta（Δ）',
     en: '方向敏感度',

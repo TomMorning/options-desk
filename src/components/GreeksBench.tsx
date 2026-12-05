@@ -212,7 +212,7 @@ export function GreeksBench() {
             label="剩余到期天数"
             value={dte}
             min={1}
-            max={365}
+            max={730}
             step={1}
             format={(n) => `${n.toFixed(0)} 天`}
             onChange={(n) => {

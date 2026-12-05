@@ -99,8 +99,8 @@ export function recommend(s: Stance): Plan {
     }
     if (capped) {
       return {
-        ids: ['bull-call', 'long-call'],
-        note: '看大涨且亏损必须封顶：买入看涨盈利不封顶、最多亏掉权利金；牛市看涨价差能大幅压低成本，代价是涨过上方行权价后不再多赚。',
+        ids: ['bull-call', 'long-call', 'leaps-call'],
+        note: '看大涨且亏损必须封顶：买入看涨弹性最大；牛市看涨价差能压低成本；如果看好中长期趋势又怕短线时间损耗，可以看 1 年期深实值 LEAPS 长期看涨。',
       }
     }
     return {
@@ -113,8 +113,8 @@ export function recommend(s: Stance): Plan {
   if (s.view === 'up' && s.move === 'mild') {
     if (s.vol === 'buy') {
       return {
-        ids: ['bull-call', 'diagonal'],
-        note: '温和看涨、权利金偏便宜：牛市看涨价差直接控住成本；对角价差则用卖出的近月看涨来补贴远月看涨。',
+        ids: ['bull-call', 'pmcc', 'diagonal'],
+        note: '温和看涨、权利金偏便宜：牛市看涨价差直接控住成本；如果想长期看多顺手收租，可以用 LEAPS 搭穷人备兑（PMCC）或普通对角价差。',
       }
     }
     if (shares) {

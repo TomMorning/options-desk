@@ -20,7 +20,7 @@ function Catalog({ unknown }: { unknown: boolean }) {
     <div className="catalog">
       <header className="page-intro">
         <p className="eyebrow">系统课程</p>
-        <h1>12 节入门课，从零看懂期权</h1>
+        <h1>{LESSONS.length} 节入门课，从零看懂期权</h1>
         <p className="lede">
           已完成 {done.length} / {LESSONS.length} 节。每节配有生活类比、手算例子和互动实验，不堆公式，按顺序看完就能建立清晰的实战直觉。
         </p>

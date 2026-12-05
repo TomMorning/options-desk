@@ -47,14 +47,14 @@ export const GREEKS_PRESETS: GreeksPreset[] = [
     iv: 0.25,
   },
   {
-    id: 'ditm-180',
-    label: '深实值 180 天（像股票）',
-    note: 'Delta 接近 1，几乎和拿股票同步涨跌，每天的时间损耗反而很小。',
+    id: 'leaps-365',
+    label: 'LEAPS 深实值（365 天）',
+    note: '1 年期 $80 深实值看涨：Delta 高达 0.87 几乎同步正股，每天时间损耗极小，但对波动率（Vega）依然敏感。',
     kind: 'call',
     side: 'long',
     spot: 100,
     strike: 80,
-    dte: 180,
+    dte: 365,
     iv: 0.25,
   },
 ]
