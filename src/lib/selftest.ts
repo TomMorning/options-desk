@@ -6,6 +6,7 @@ import { bsGreeks, normCdf } from './math.ts'
 import { optionStrikes, pnlAt, summarize, switchLegKind } from './position.ts'
 import { tooltipWidth } from './format.ts'
 import { computeGreeksScenarios, GREEKS_PRESETS } from './greeksScenarios.ts'
+import { filterGlossary, GLOSSARY } from '../data/glossary.ts'
 import type { Leg } from './types.ts'
 
 assert.ok(Math.abs(normCdf(0) - 0.5) < 1e-6)
@@ -153,5 +154,16 @@ const earnScenarios = computeGreeksScenarios(
 )
 const earnCrush = earnScenarios.find((s) => s.id === 'up-iv-crush')!
 assert.ok(earnCrush.pnl < -50, `expected pre-earnings up+IV crush to lose > 50 per lot, got ${earnCrush.pnl}`)
+
+// Glossary integrity and search
+assert.ok(GLOSSARY.length >= 16, `expected >= 16 glossary terms, got ${GLOSSARY.length}`)
+const termIds = new Set(GLOSSARY.map((g) => g.id))
+assert.equal(termIds.size, GLOSSARY.length, 'glossary ids must be unique')
+for (const entry of GLOSSARY) {
+  assert.ok(entry.term.trim().length > 0 && entry.plain.trim().length > 8 && entry.example.trim().length > 6, entry.id)
+}
+assert.ok(filterGlossary('iv').some((g) => g.id === 'iv'))
+assert.ok(filterGlossary('行权').length >= 1)
+assert.equal(filterGlossary('').length, GLOSSARY.length)
 
 console.log('selftest ok', { call: call.price.toFixed(4), delta: call.delta.toFixed(4) })

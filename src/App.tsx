@@ -25,18 +25,18 @@ function useRoute() {
 }
 
 const TITLES: Record<string, string> = {
-  home: '期权台',
-  learn: '学习',
+  home: '期权图解',
+  learn: '课程',
   lab: '实验台',
   greeks: '希腊字母',
-  decide: '决策',
+  decide: '选策略',
   quiz: '测验',
 }
 
 export function App() {
   const route = useRoute()
   useEffect(() => {
-    document.title = route.name === 'home' ? '期权台' : `${TITLES[route.name] ?? '期权台'} · 期权台`
+    document.title = route.name === 'home' ? '期权图解 · 面向股民的期权入门手册' : `${TITLES[route.name] ?? '期权图解'} · 期权图解`
     window.scrollTo(0, 0)
   }, [route.name, route.id])
 
