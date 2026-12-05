@@ -1,0 +1,196 @@
+import { bsGreeks } from './math'
+import type { Greeks, Leg, Market } from './types'
+
+export type Summary = {
+  mtm: number
+  atExpiry: number
+  maxProfit: number
+  maxLoss: number
+  breakevens: number[]
+  net: number
+  hasStock: boolean
+  greeks: Greeks
+  pop: number | null
+  openUpside: 'profit' | 'loss' | 'flat'
+  mixedExpiry: boolean
+}
+
+export function signOf(leg: Leg) {
+  return leg.side === 'long' ? 1 : -1
+}
+
+export function nearestExpiry(legs: Leg[]) {
+  const dtes = legs.filter((leg) => leg.kind !== 'stock').map((leg) => leg.dte)
+  if (!dtes.length) return 0
+  return Math.min(...dtes)
+}
+
+export function expiryLabel(legs: Leg[]) {
+  return mixedExpiry(legs) ? '近月到期时' : '到期'
+}
+
+export function mixedExpiry(legs: Leg[]) {
+  const dtes = legs.filter((leg) => leg.kind !== 'stock').map((leg) => leg.dte)
+  if (dtes.length < 2) return false
+  return Math.max(...dtes) - Math.min(...dtes) > 1
+}
+
+function unitValue(leg: Leg, market: Market, spot: number, horizon: number) {
+  if (leg.kind === 'stock') return spot
+  const T = Math.max(0, leg.dte - horizon) / 365
+  if (T <= 1e-8) {
+    return leg.kind === 'call' ? Math.max(spot - leg.strike, 0) : Math.max(leg.strike - spot, 0)
+  }
+  return bsGreeks({
+    S: spot,
+    K: leg.strike,
+    T,
+    sigma: market.iv,
+    r: market.r,
+    q: market.q,
+    kind: leg.kind,
+  }).price
+}
+
+export function pnlAt(legs: Leg[], market: Market, spot: number, horizon: number) {
+  return legs.reduce((sum, leg) => {
+    return sum + signOf(leg) * leg.qty * (unitValue(leg, market, spot, horizon) - leg.entry)
+  }, 0)
+}
+
+export function spotGrid(legs: Leg[], spot: number, n = 160) {
+  const anchors = legs.filter((leg) => leg.kind !== 'stock' && leg.strike > 0).map((leg) => leg.strike)
+  const base = anchors.length ? anchors : [spot]
+  const lo = Math.max(0, Math.min(spot * 0.72, ...base.map((k) => k * 0.82)))
+  const hi = Math.max(spot * 1.28, ...base.map((k) => k * 1.18), lo + 1)
+  const xs: number[] = []
+  for (let i = 0; i <= n; i++) xs.push(lo + ((hi - lo) * i) / n)
+  return xs
+}
+
+function slopeUp(legs: Leg[]) {
+  return legs.reduce((sum, leg) => {
+    if (leg.kind === 'put') return sum
+    return sum + signOf(leg) * leg.qty
+  }, 0)
+}
+
+function portfolioGreeks(legs: Leg[], market: Market): Greeks {
+  const greeks: Greeks = { delta: 0, gamma: 0, vega: 0, theta: 0, rho: 0 }
+  for (const leg of legs) {
+    const k = signOf(leg) * leg.qty
+    if (leg.kind === 'stock') {
+      greeks.delta += k
+      continue
+    }
+    const T = Math.max(0, leg.dte - market.daysForward) / 365
+    const bg = bsGreeks({
+      S: market.spot,
+      K: leg.strike,
+      T,
+      sigma: market.iv,
+      r: market.r,
+      q: market.q,
+      kind: leg.kind,
+    })
+    greeks.delta += k * bg.delta
+    greeks.gamma += k * bg.gamma
+    greeks.vega += (k * bg.vega) / 100
+    greeks.theta += (k * bg.theta) / 365
+    greeks.rho += (k * bg.rho) / 100
+  }
+  return greeks
+}
+
+function profitProbability(legs: Leg[], market: Market) {
+  const dtes = legs.filter((leg) => leg.kind !== 'stock').map((leg) => leg.dte)
+  if (!dtes.length || mixedExpiry(legs)) return null
+  const horizon = dtes[0]
+  const T = horizon / 365
+  if (T < 1e-6) return pnlAt(legs, market, market.spot, horizon) > 0 ? 1 : 0
+  const sigma = Math.max(market.iv, 1e-4)
+  const mean = Math.log(Math.max(market.spot, 1e-4)) + (market.r - market.q - 0.5 * sigma * sigma) * T
+  const sd = sigma * Math.sqrt(T)
+  const lo = Math.max(0.01, Math.exp(mean - 5 * sd))
+  const hi = Math.exp(mean + 5 * sd)
+  const n = 480
+  let win = 0
+  let tot = 0
+  for (let i = 0; i <= n; i++) {
+    const s = lo + ((hi - lo) * i) / n
+    const z = (Math.log(s) - mean) / sd
+    const dens = Math.exp(-0.5 * z * z) / (s * sd * Math.sqrt(2 * Math.PI))
+    const w = dens * ((hi - lo) / n)
+    tot += w
+    if (pnlAt(legs, market, s, horizon) > 0) win += w
+  }
+  return tot > 0 ? win / tot : null
+}
+
+const ZERO_GREEKS: Greeks = { delta: 0, gamma: 0, vega: 0, theta: 0, rho: 0 }
+
+export function summarize(legs: Leg[], market: Market): Summary {
+  if (!legs.length) {
+    return {
+      mtm: 0,
+      atExpiry: 0,
+      maxProfit: 0,
+      maxLoss: 0,
+      breakevens: [],
+      net: 0,
+      hasStock: false,
+      greeks: ZERO_GREEKS,
+      pop: null,
+      openUpside: 'flat',
+      mixedExpiry: false,
+    }
+  }
+  const horizon = nearestExpiry(legs)
+  const net = legs.reduce((sum, leg) => sum + signOf(leg) * leg.entry * leg.qty, 0)
+  const slope = slopeUp(legs)
+  const openUpside = slope > 0.05 ? 'profit' : slope < -0.05 ? 'loss' : 'flat'
+  const strikes = legs.filter((leg) => leg.kind !== 'stock').map((leg) => leg.strike)
+  const high = Math.max(market.spot * 4, ...(strikes.length ? strikes.map((k) => k * 3) : [market.spot * 4]), 1)
+  const n = 800
+  let maxProfit = -Infinity
+  let maxLoss = Infinity
+  const samples: { s: number; y: number }[] = []
+  for (let i = 0; i <= n; i++) {
+    const s = (high * i) / n
+    const y = pnlAt(legs, market, s, horizon)
+    samples.push({ s, y })
+    if (y > maxProfit) maxProfit = y
+    if (y < maxLoss) maxLoss = y
+  }
+  if (openUpside === 'profit') maxProfit = Infinity
+  if (openUpside === 'loss') maxLoss = -Infinity
+
+  const breakevens: number[] = []
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1]
+    const b = samples[i]
+    if (a.y === 0) breakevens.push(a.s)
+    if ((a.y < 0 && b.y > 0) || (a.y > 0 && b.y < 0)) {
+      const t = a.y / (a.y - b.y)
+      breakevens.push(a.s + t * (b.s - a.s))
+    }
+  }
+  const compact: number[] = []
+  for (const be of breakevens) {
+    if (!compact.length || Math.abs(be - compact[compact.length - 1]) > 0.35) compact.push(be)
+  }
+
+  return {
+    mtm: pnlAt(legs, market, market.spot, market.daysForward),
+    atExpiry: pnlAt(legs, market, market.spot, horizon),
+    maxProfit,
+    maxLoss,
+    breakevens: compact,
+    net,
+    hasStock: legs.some((leg) => leg.kind === 'stock'),
+    greeks: portfolioGreeks(legs, market),
+    pop: profitProbability(legs, market),
+    openUpside,
+    mixedExpiry: mixedExpiry(legs),
+  }
+}
