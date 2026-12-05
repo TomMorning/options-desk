@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { signed } from '../lib/format'
+import { signed, signedUsd, usd } from '../lib/format'
 import { GREEKS_PRESETS, computeGreeksScenarios, type GreeksPreset } from '../lib/greeksScenarios'
 import { DEFAULT_MARKET } from '../lib/market'
 import { bsGreeks, type OptionKind } from '../lib/math'
@@ -52,7 +52,7 @@ export function GreeksBench() {
         <p className="eyebrow">希腊字母体检台</p>
         <h1>把四个字母翻译成实盘真金白银的涨跌</h1>
         <p className="lede">
-          不用背公式。选一个典型合约，直接看“股价涨 1 元”“横盘过 1 天”“波动率变 1%”分别让你赚亏多少钱，再往下看 5 个真实市场瞬间的重算结果。
+          不用背公式。选一个典型美股期权合约，直接看“股价涨 $1”“横盘过 1 天”“波动率变 1%”分别让你赚亏多少美元，再往下看 5 个真实市场瞬间的重算结果。
         </p>
       </header>
 
@@ -77,9 +77,9 @@ export function GreeksBench() {
               <p className="eyebrow">
                 {side === 'long' ? '买入' : '卖出'} · {kind === 'call' ? '看涨' : '看跌'} · {unitLabel}
               </p>
-              <strong className="big-price">{(base.price * scale).toFixed(lot ? 0 : 2)} 元</strong>
+              <strong className="big-price">{usd(base.price * scale, lot ? 0 : 2)}</strong>
               <span className="fine">
-                {side === 'long' ? '开仓约需支付权利金' : '开仓约可收到权利金'}（每股 {base.price.toFixed(2)} 元）
+                {side === 'long' ? '开仓约需支付权利金' : '开仓约可收到权利金'}（每股 {usd(base.price, 2)}）
               </span>
             </div>
             <label className="switch" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
@@ -93,25 +93,25 @@ export function GreeksBench() {
               label="Delta（方向感）"
               ratio={Math.abs(base.delta)}
               positive={deltaVal >= 0}
-              text={`${signed(deltaVal, lot ? 1 : 2)} 元`}
+              text={signedUsd(deltaVal, lot ? 1 : 2)}
               hint={
                 lot
-                  ? `股价涨 1 元约变 ${signed(deltaVal, 1)} 元（约等于持有 ${signed(deltaVal, 0)} 股正股）`
-                  : `股价每涨 1 元，每股期权大约变动 ${signed(deltaVal)} 元`
+                  ? `股价涨 $1 约变 ${signedUsd(deltaVal, 1)}（约等于持有 ${signed(deltaVal, 0)} 股正股）`
+                  : `股价每涨 $1，每股期权大约变动 ${signedUsd(deltaVal)}`
               }
             />
             <Meter
               label="Theta（每日房租）"
               ratio={Math.abs(base.theta / 365) / 0.16}
               positive={thetaVal >= 0}
-              text={`${signed(thetaVal)} 元/天`}
+              text={`${signedUsd(thetaVal)}/天`}
               hint={thetaVal < 0 ? '股价不动，每过 1 天大约自然蒸发这么多' : '股价不动，每过 1 天你大约多赚这么多'}
             />
             <Meter
               label="Vega（波动敏感度）"
               ratio={Math.abs(base.vega / 100) / 0.25}
               positive={vegaVal >= 0}
-              text={`${signed(vegaVal)} 元`}
+              text={signedUsd(vegaVal)}
               hint="隐含波动率每涨 1 个百分点，合约大约变动这么多"
             />
             <Meter
@@ -119,7 +119,7 @@ export function GreeksBench() {
               ratio={Math.abs(base.gamma) / 0.08}
               positive={gammaVal >= 0}
               text={signed(gammaVal, lot ? 2 : 4)}
-              hint="股价再多走 1 元，Delta 本身会增加或减少的幅度"
+              hint="股价再多走 $1，Delta 本身会增加或减少的幅度"
             />
           </div>
         </section>
@@ -178,7 +178,7 @@ export function GreeksBench() {
             min={50}
             max={150}
             step={0.5}
-            format={(n) => `${n.toFixed(1)} 元`}
+            format={(n) => usd(n, 1)}
             onChange={(n) => {
               setActivePreset('')
               setSpot(n)
@@ -190,7 +190,7 @@ export function GreeksBench() {
             min={60}
             max={140}
             step={1}
-            format={(n) => `${n.toFixed(0)} 元`}
+            format={(n) => usd(n, 0)}
             onChange={(n) => {
               setActivePreset('')
               setStrike(n)
@@ -263,9 +263,9 @@ export function GreeksBench() {
                 <td>
                   <strong>{row.title}</strong>
                 </td>
-                <td className="mono">{row.newPrice.toFixed(lot ? 0 : 2)} 元</td>
+                <td className="mono">{usd(row.newPrice, lot ? 0 : 2)}</td>
                 <td className={`mono ${row.pnl >= 0 ? 'good' : 'bad'}`}>
-                  {signed(row.pnl, lot ? 0 : 2)} 元
+                  {signedUsd(row.pnl, lot ? 0 : 2)}
                   {row.pctChange !== null ? ` (${signed(row.pctChange * 100, 0)}%)` : ''}
                 </td>
                 <td>{row.explain}</td>
@@ -274,7 +274,7 @@ export function GreeksBench() {
           </tbody>
         </table>
         <p className="fine">
-          注意最后一行：“股价涨 2 元 + 波动率跌 15 个百分点”就是财报公布后最常见的踩坑瞬间——切换上方“财报前看涨”或默认“平值 45 天”，都能亲眼看到方向看对依然亏钱。
+          注意最后一行：“股价涨 $2 + 波动率跌 15 个百分点”就是财报公布后最常见的踩坑瞬间——切换上方“财报前看涨”或默认“平值 45 天”，都能亲眼看到方向看对依然亏钱。
         </p>
       </div>
     </div>

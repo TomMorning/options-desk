@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { LESSONS, PARTS } from '../data/lessons'
 import { PRESETS, materialize, presetById } from '../data/presets'
 import { QUIZ } from '../data/quiz'
-import { signed } from '../lib/format'
+import { signed, signedUsd, usd } from '../lib/format'
 import { DEFAULT_MARKET } from '../lib/market'
 import { pnlAt } from '../lib/position'
 import type { Leg } from '../lib/types'
@@ -34,23 +34,23 @@ function HeroCompare() {
         <div>
           <p className="eyebrow">3 秒建立第一直觉 · 买 100 股 vs 买 1 张看涨</p>
           <h2>同样的行情，盈亏形状完全不同</h2>
-          <p>按住图或拖滑杆，对比“花 10,000 元买股”和“花 {callCost.toFixed(0)} 元买 100 看涨”。</p>
+          <p>按住图或拖滑杆，对比“花 $10,000 买股”和“花 {usd(callCost, 0)} 买 $100 看涨”。</p>
         </div>
       </div>
 
       <div className="compare-grid">
         <div className="cmp-box">
           <h3>直接买 100 股股票</h3>
-          <span className={`cmp-val ${stockPnl >= 0 ? 'good' : 'bad'}`}>{signed(stockPnl, 0)} 元</span>
+          <span className={`cmp-val ${stockPnl >= 0 ? 'good' : 'bad'}`}>{signedUsd(stockPnl, 0)}</span>
           <span className="cmp-sub">
-            投入 10,000 元 · 收益率 {signed(stockRoi, 1)}%
+            投入 $10,000 · 收益率 {signed(stockRoi, 1)}%
           </span>
         </div>
         <div className="cmp-box is-opt">
-          <h3>买 1 张 100 看涨（45 天）</h3>
-          <span className={`cmp-val ${callPnl >= 0 ? 'good' : 'bad'}`}>{signed(callPnl, 0)} 元</span>
+          <h3>买 1 张 $100 看涨（45 天）</h3>
+          <span className={`cmp-val ${callPnl >= 0 ? 'good' : 'bad'}`}>{signedUsd(callPnl, 0)}</span>
           <span className="cmp-sub">
-            投入 {callCost.toFixed(0)} 元（最大亏损） · 收益率 {signed(callRoi, 0)}%
+            投入 {usd(callCost, 0)}（最大亏损） · 收益率 {signed(callRoi, 0)}%
           </span>
         </div>
       </div>
@@ -76,13 +76,13 @@ function HeroCompare() {
 
       <div className="try-tasks">
         <button type="button" className={Math.abs(spot - 80) < 0.6 ? 'is-on' : ''} onClick={() => setSpot(80)}>
-          大跌到 80 元
+          大跌到 $80
         </button>
         <button type="button" className={Math.abs(spot - 100) < 0.6 ? 'is-on' : ''} onClick={() => setSpot(100)}>
-          原地 100 元
+          原地 $100
         </button>
         <button type="button" className={Math.abs(spot - 120) < 0.6 ? 'is-on' : ''} onClick={() => setSpot(120)}>
-          大涨到 120 元
+          大涨到 $120
         </button>
       </div>
 
@@ -90,7 +90,7 @@ function HeroCompare() {
         <label className="slider">
           <span>
             到期股价
-            <b>{spot.toFixed(1)} 元</b>
+            <b>{usd(spot, 1)}</b>
           </span>
           <input
             type="range"
@@ -115,7 +115,7 @@ export function Home() {
     <div className="home">
       <section className="hero">
         <div className="hero-copy">
-          <p className="eyebrow">给股票投资者的期权入门手册</p>
+          <p className="eyebrow">给美股投资者的期权入门手册</p>
           <h1>把期权画清楚，不再靠死背术语学策略</h1>
           <p className="lede">
             用买房定金、车险、打折接股票这些你本来就懂的事，配可拖动的盈亏图和手算账本，把权利金、时间损耗、备兑、价差和波动率一步步看明白。

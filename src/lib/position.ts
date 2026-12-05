@@ -43,6 +43,28 @@ export function spotFromChartX(
   return Math.min(rangeHi, Math.max(rangeLo, rangeLo + t * (rangeHi - rangeLo)))
 }
 
+export function breakevenLabelLayout(
+  bx: number,
+  by: number,
+  slopeSign: number,
+  minX: number,
+  maxX: number,
+): { x: number; y: number; anchor: 'start' | 'end' } {
+  const labelMargin = 82
+  if (slopeSign >= 0) {
+    // Curve rises bottom-left -> top-right: top-left is open space; flip to bottom-right if near left edge
+    if (bx - labelMargin < minX) {
+      return { x: bx + 8, y: by + 18, anchor: 'start' }
+    }
+    return { x: bx - 8, y: by - 10, anchor: 'end' }
+  }
+  // Curve falls top-left -> bottom-right: top-right is open space; flip to bottom-left if near right edge
+  if (bx + labelMargin > maxX) {
+    return { x: bx - 8, y: by + 18, anchor: 'end' }
+  }
+  return { x: bx + 8, y: by - 10, anchor: 'start' }
+}
+
 export function switchLegKind(leg: Leg, nextKind: Kind, market: Market): Leg {
   if (leg.kind === nextKind) return leg
   if (nextKind === 'stock') {

@@ -105,10 +105,10 @@ export function computeGreeksScenarios(
   }[] = [
     {
       id: 'spot-up-5',
-      title: '股价大涨 5 元',
+      title: '股价大涨 $5',
       next: { spot: input.spot + 5, iv: input.iv, dte: input.dte },
       explain: (pnl) => {
-        if (Math.abs(pnl) < 1e-4) return '合约处于深度虚值，这 5 元上涨暂时还没带动价格。'
+        if (Math.abs(pnl) < 1e-4) return '合约处于深度虚值，这 $5 上涨暂时还没带动价格。'
         if (isLong) {
           return isCall
             ? '方向有利，Delta 带着赚，正 Gamma 还会让越涨赚得越快。'
@@ -121,10 +121,10 @@ export function computeGreeksScenarios(
     },
     {
       id: 'spot-down-5',
-      title: '股价大跌 5 元',
+      title: '股价大跌 $5',
       next: { spot: Math.max(1, input.spot - 5), iv: input.iv, dte: input.dte },
       explain: (pnl) => {
-        if (Math.abs(pnl) < 1e-4) return '合约处于深度虚值，这 5 元下跌暂时还没带动价格。'
+        if (Math.abs(pnl) < 1e-4) return '合约处于深度虚值，这 $5 下跌暂时还没带动价格。'
         if (isLong) {
           return isCall
             ? '方向走反，正 Gamma 让越跌亏得越慢，最坏也只亏完权利金。'
@@ -164,7 +164,7 @@ export function computeGreeksScenarios(
     },
     {
       id: 'up-iv-crush',
-      title: '股价涨 2 元，但波动率跌 15 个百分点',
+      title: '股价涨 $2，但波动率跌 15 个百分点',
       next: { spot: input.spot + 2, iv: Math.max(0.05, input.iv - 0.15), dte: input.dte },
       explain: (pnl) => {
         if (isLong && isCall) {

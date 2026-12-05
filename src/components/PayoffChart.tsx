@@ -1,6 +1,14 @@
 import { useId, useRef, useState } from 'react'
-import { signed, tooltipWidth } from '../lib/format'
-import { nearestExpiry, optionStrikes, pnlAt, spotFromChartX, spotGrid, summarize } from '../lib/position'
+import { signedUsd, tooltipWidth, usd } from '../lib/format'
+import {
+  breakevenLabelLayout,
+  nearestExpiry,
+  optionStrikes,
+  pnlAt,
+  spotFromChartX,
+  spotGrid,
+  summarize,
+} from '../lib/position'
 import type { Leg, Market } from '../lib/types'
 
 export type ChartGhost = {
@@ -76,9 +84,12 @@ function bandPath(
 }
 
 function fmtAxis(value: number) {
-  if (Math.abs(value) >= 1000) return `${(value / 1000).toFixed(1)}k`
-  if (Math.abs(value) >= 10) return value.toFixed(0)
-  return value.toFixed(1)
+  const abs = Math.abs(value)
+  const sign = value < 0 ? '-' : ''
+  if (abs >= 1000) return `${sign}$${(abs / 1000).toFixed(1)}k`
+  if (abs >= 10) return `${sign}$${abs.toFixed(0)}`
+  if (abs < 0.05) return '$0'
+  return `${sign}$${abs.toFixed(1)}`
 }
 
 export function PayoffChart({
@@ -148,12 +159,12 @@ export function PayoffChart({
     hover === null
       ? []
       : [
-          `标的 ${hover.toFixed(1)}`,
+          `标的 ${usd(hover, 1)}`,
           showMarkLine
-            ? `到期 ${signed(expNow)} · 当前 ${signed(markNow)}`
+            ? `到期 ${signedUsd(expNow)} · 当前 ${signedUsd(markNow)}`
             : ghostNow !== null && ghost?.label
-              ? `主线 ${signed(expNow)} · ${ghost.label} ${signed(ghostNow)}`
-              : `到期 ${signed(expNow)}`,
+              ? `主线 ${signedUsd(expNow)} · ${ghost.label} ${signedUsd(ghostNow)}`
+              : `到期 ${signedUsd(expNow)}`,
         ]
   const tipW = tipLines.length ? tooltipWidth(tipLines) : 160
   const hoverX = hover !== null ? xOf(hover) : 0
@@ -165,7 +176,7 @@ export function PayoffChart({
         ref={svgRef}
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`${label}，标的价格 ${market.spot.toFixed(1)}，到期盈亏 ${signed(pnlAt(legs, market, market.spot, expH) * scale)}`}
+        aria-label={`${label}，标的价格 ${usd(market.spot, 1)}，到期盈亏 ${signedUsd(pnlAt(legs, market, market.spot, expH) * scale)}`}
         onPointerDown={(event) => {
           if (!onSpot) return
           dragRangeRef.current = [lo, hi]
@@ -213,7 +224,7 @@ export function PayoffChart({
             <g key={`k-${k}`}>
               <line x1={x} x2={x} y1={PAD_T} y2={H - PAD_B} className="strike-line" />
               <text x={x} y={PAD_T - 6} textAnchor="middle" className="strike-label">
-                K={k}
+                K=${k}
               </text>
             </g>
           )
@@ -225,15 +236,17 @@ export function PayoffChart({
         <path d={linePath(xs, exp, xOf, yOf)} className="line-exp" />
         {ghostYs && <path d={linePath(xs, ghostYs, xOf, yOf)} className="line-ghost" />}
 
-        {breakevens.map((be, idx) => {
+        {breakevens.map((be) => {
           const bx = xOf(be)
           const by = yOf(0)
-          const dy = idx % 2 === 0 ? -10 : 18
+          const step = Math.max(0.2, (hi - lo) * 0.01)
+          const slopeSign = pnlAt(legs, market, be + step, expH) - pnlAt(legs, market, Math.max(0, be - step), expH)
+          const pos = breakevenLabelLayout(bx, by, slopeSign, PAD_L, W - PAD_R)
           return (
             <g key={`be-${be.toFixed(2)}`}>
               <circle cx={bx} cy={by} r="4" className="be-dot" />
-              <text x={bx} y={by + dy} textAnchor="middle" className="be-label">
-                打平 {be.toFixed(1)}
+              <text x={pos.x} y={pos.y} textAnchor={pos.anchor} className="be-label">
+                打平 ${be.toFixed(1)}
               </text>
             </g>
           )
@@ -249,7 +262,7 @@ export function PayoffChart({
 
         {ticks.map((tick) => (
           <text key={tick} x={xOf(tick)} y={H - 14} textAnchor="middle" className="axis-label">
-            {tick.toFixed(0)}
+            ${tick.toFixed(0)}
           </text>
         ))}
 

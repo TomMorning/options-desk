@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { LESSONS, PARTS, lessonById, type Lesson } from '../data/lessons'
 import { materialize, presetById } from '../data/presets'
-import { parseBoldSegments, signed } from '../lib/format'
+import { parseBoldSegments, signedUsd, usd } from '../lib/format'
 import { DEFAULT_MARKET } from '../lib/market'
 import { expiryLabel, nearestExpiry, pnlAt } from '../lib/position'
 import type { Leg, Market } from '../lib/types'
@@ -303,10 +303,10 @@ function LessonLab({ lesson }: { lesson: Lesson }) {
           <p>{pair ? `绿虚线对照：${pair.compareLabel}` : preset.blurb}</p>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <strong className={`big-num ${exp >= 0 ? 'good' : 'bad'}`}>{signed(exp)}</strong>
+          <strong className={`big-num ${exp >= 0 ? 'good' : 'bad'}`}>{signedUsd(exp)}</strong>
           <div className="fine">
             {expiryLabel(legs)}盈亏/股
-            {showNowPnl ? ` · 当前 ${signed(mark)}` : ''}
+            {showNowPnl ? ` · 当前 ${signedUsd(mark)}` : ''}
           </div>
         </div>
       </div>
@@ -382,7 +382,7 @@ function LessonLab({ lesson }: { lesson: Lesson }) {
           <span>
             拖动假设股价
             <b>
-              {spot.toFixed(1)} 元
+              {usd(spot, 1)}
               {daysForward > 0 ? ` · 过 ${daysForward} 天` : ''}
               {Math.abs(iv - DEFAULT_MARKET.iv) > 0.001 ? ` · IV ${(iv * 100).toFixed(0)}%` : ''}
             </b>

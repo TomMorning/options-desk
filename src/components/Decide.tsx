@@ -35,7 +35,7 @@ const QUESTIONS: { key: keyof Stance; label: string; options: { id: Stance[keyof
     label: '4. 你的亏损底线是什么？',
     options: [
       { id: 'capped', label: '最大亏损必须事先封死' },
-      { id: 'open', label: '可接受持股式下跌或高尾部风险' },
+      { id: 'open', label: '可接受承担正股下行风险或高尾部风险' },
     ],
   },
   {

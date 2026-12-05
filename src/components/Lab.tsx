@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PRESET_GROUPS, PRESETS, RISK_META, materialize, presetById } from '../data/presets'
-import { bound, round2, signed } from '../lib/format'
+import { boundUsd, round2, signed, signedUsd, usd } from '../lib/format'
 import { DEFAULT_MARKET } from '../lib/market'
 import { bsPrice } from '../lib/math'
 import { expiryLabel, nearestExpiry, summarize, switchLegKind } from '../lib/position'
@@ -135,7 +135,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
         <p className="eyebrow">策略实验台</p>
         <h1>自由调整参数，看懂到期与今天的盈亏</h1>
         <p className="lede">
-          黑色实线是{expiryLabel(legs)}的结果，橙色虚线是今天提前平仓大约盈亏。预设默认以标的 100 元、波动率 25% 成交，刚打开时盈亏接近 0。
+          黑色实线是{expiryLabel(legs)}的结果，橙色虚线是今天提前平仓大约盈亏。预设默认以美股标的 $100、波动率 25% 成交，刚打开时盈亏接近 $0。
         </p>
       </header>
 
@@ -248,7 +248,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
           <div className="sliders">
             <label className="slider">
               <span>
-                标的价格 <b>{market.spot.toFixed(1)} 元</b>
+                标的价格 <b>{usd(market.spot, 1)}</b>
               </span>
               <input
                 type="range"
@@ -326,9 +326,9 @@ export function Lab({ routePreset }: { routePreset: string }) {
         <aside className="metrics">
           <div className="mtm">
             <span>今天提前平仓盈亏 · {unitText}</span>
-            <strong className={summary.mtm >= 0 ? 'good' : 'bad'}>{signed(summary.mtm * scale)}</strong>
+            <strong className={summary.mtm >= 0 ? 'good' : 'bad'}>{signedUsd(summary.mtm * scale)}</strong>
             <span>
-              {expiryLabel(legs)}盈亏 {signed(summary.atExpiry * scale)} 元
+              {expiryLabel(legs)}盈亏 {signedUsd(summary.atExpiry * scale)}
             </span>
           </div>
 
@@ -346,19 +346,19 @@ export function Lab({ routePreset }: { routePreset: string }) {
 
           <div className="metric">
             <span className="metric-label">最大盈利</span>
-            <b className={summary.maxProfit > 0 ? 'good' : ''}>{bound(showScale(summary.maxProfit))}</b>
+            <b className={summary.maxProfit > 0 ? 'good' : ''}>{boundUsd(showScale(summary.maxProfit))}</b>
           </div>
           <div className="metric">
             <span className="metric-label">最大亏损</span>
-            <b className={summary.maxLoss < 0 ? 'bad' : ''}>{bound(showScale(summary.maxLoss))}</b>
+            <b className={summary.maxLoss < 0 ? 'bad' : ''}>{boundUsd(showScale(summary.maxLoss))}</b>
           </div>
           <div className="metric">
             <span className="metric-label">{netLabel}</span>
-            <b>{(Math.abs(summary.net) * scale).toFixed(2)} 元</b>
+            <b>{usd(Math.abs(summary.net) * scale, 2)}</b>
           </div>
           <div className="metric">
             <span className="metric-label">盈亏平衡点</span>
-            <b>{summary.breakevens.length ? summary.breakevens.map((be) => be.toFixed(1)).join(' / ') : '无打平点'}</b>
+            <b>{summary.breakevens.length ? summary.breakevens.map((be) => `$${be.toFixed(1)}`).join(' / ') : '无打平点'}</b>
           </div>
           {summary.pop !== null && (
             <div className="metric">
@@ -377,8 +377,8 @@ export function Lab({ routePreset }: { routePreset: string }) {
             <span>Θ {signed(summary.greeks.theta * scale)}</span>
           </div>
           <p className="fine" style={{ marginTop: 8 }}>
-            按{unitText}估算：股价涨 1 元约变 {signed(summary.greeks.delta * scale)} 元；横盘过 1 天约变{' '}
-            {signed(summary.greeks.theta * scale)} 元；波动率涨 1% 约变 {signed(summary.greeks.vega * scale)} 元。
+            按{unitText}估算：股价涨 $1 约变 {signedUsd(summary.greeks.delta * scale)}；横盘过 1 天约变{' '}
+            {signedUsd(summary.greeks.theta * scale)}；波动率涨 1% 约变 {signedUsd(summary.greeks.vega * scale)}。
           </p>
 
           <label className="switch">
@@ -412,12 +412,12 @@ export function Lab({ routePreset }: { routePreset: string }) {
               ))}
             </div>
             {leg.kind === 'stock' ? (
-              <Num label="持股成本" value={leg.entry} step={0.5} min={0} onChange={(entry) => patch(leg.id, { entry })} />
+              <Num label="持股成本 ($)" value={leg.entry} step={0.5} min={0} onChange={(entry) => patch(leg.id, { entry })} />
             ) : (
-              <Num label="行权价" value={leg.strike} step={1} min={1} onChange={(strike) => patch(leg.id, { strike })} />
+              <Num label="行权价 ($)" value={leg.strike} step={1} min={1} onChange={(strike) => patch(leg.id, { strike })} />
             )}
             {leg.kind !== 'stock' && (
-              <Num label="权利金/股" value={leg.entry} step={0.05} min={0} onChange={(entry) => patch(leg.id, { entry })} />
+              <Num label="权利金 ($/股)" value={leg.entry} step={0.05} min={0} onChange={(entry) => patch(leg.id, { entry })} />
             )}
             <Num label="份数" value={leg.qty} step={1} min={1} max={20} onChange={(qty) => patch(leg.id, { qty })} />
             {leg.kind !== 'stock' && (

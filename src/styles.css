@@ -159,6 +159,19 @@ p { margin: 0 0 12px; }
 }
 .footer p { max-width: 78ch; margin-bottom: 6px; }
 .footer p:last-child { margin-bottom: 0; }
+.footer-credit {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+.footer-credit a {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+.footer-credit a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Intro & Buttons */
 .page-intro { margin-bottom: 24px; max-width: 740px; }
@@ -307,9 +320,26 @@ p { margin: 0 0 12px; }
 .grid-line { stroke: rgba(28, 27, 24, 0.08); stroke-width: 1; }
 .zero-line { stroke: rgba(28, 27, 24, 0.45); stroke-width: 1.25; }
 .strike-line { stroke: rgba(28, 27, 24, 0.22); stroke-width: 1; stroke-dasharray: 3 3; }
-.strike-label { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.strike-label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-family: var(--mono);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
 .be-dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
-.be-label { fill: var(--accent); font-size: 11px; font-family: var(--mono); font-weight: 600; }
+.be-label {
+  fill: var(--accent);
+  font-size: 11.5px;
+  font-family: var(--mono);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
 .axis-label { fill: var(--muted); font-size: 12px; font-family: var(--mono); }
 .line-exp { fill: none; stroke: #1c1b18; stroke-width: 2.5; stroke-linejoin: round; }
 .line-mark { fill: none; stroke: var(--amber); stroke-width: 2; stroke-dasharray: 6 4; }
@@ -369,7 +399,13 @@ p { margin: 0 0 12px; }
 .lesson-row small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .lesson-meta { font-size: 12px; color: var(--muted); white-space: nowrap; }
 
-.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 36px 0 12px; }
+.trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 36px 0 12px;
+  align-items: stretch;
+}
 .card, .rec {
   display: block;
   text-decoration: none;
@@ -379,19 +415,39 @@ p { margin: 0 0 12px; }
   padding: 16px;
   transition: border-color 0.15s ease, transform 0.15s ease;
 }
+.trio .card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
 .card:hover, .rec:hover { border-color: var(--accent); }
 .card p:last-child { color: var(--muted); font-size: 14px; margin: 0; }
 
 /* Lab & Rail */
 .rail {
   display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  padding-bottom: 10px;
-  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  margin-bottom: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
 }
-.rail-group { display: flex; gap: 6px; align-items: center; flex: 0 0 auto; }
-.rail-group > span { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.rail-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.rail-group > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  margin-right: 2px;
+}
 .chip {
   text-decoration: none;
   border: 1px solid var(--line-strong);
@@ -851,7 +907,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 @media (max-width: 900px) {
-  .hero, .part, .trio, .lab-grid, .bench-grid, .decide-grid, .learn-grid { grid-template-columns: 1fr; }
+  .hero, .part, .lab-grid, .bench-grid, .decide-grid, .learn-grid { grid-template-columns: 1fr; }
   .metrics, .side { position: static; max-height: none; }
   .side { display: none; }
   .mobile-toc {
@@ -903,6 +959,10 @@ input[type="range"]::-webkit-slider-thumb {
   .meters, .compare-grid { grid-template-columns: 1fr; }
   .plaque strong.big-price { font-size: 38px; }
   .sheet { display: block; overflow-x: auto; }
+}
+
+@media (max-width: 720px) {
+  .trio { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

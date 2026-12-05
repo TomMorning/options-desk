@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { materialize, PRESETS, presetById } from '../data/presets.ts'
+import { materialize, PRESETS, presetById, RISK_META } from '../data/presets.ts'
 import { recommend, type Stance } from '../data/decide.ts'
 import { DEFAULT_MARKET } from './market.ts'
 import { bsGreeks, normCdf } from './math.ts'
-import { optionStrikes, pnlAt, spotFromChartX, summarize, switchLegKind } from './position.ts'
-import { parseBoldSegments, tooltipWidth } from './format.ts'
+import { breakevenLabelLayout, optionStrikes, pnlAt, spotFromChartX, summarize, switchLegKind } from './position.ts'
+import { boundUsd, parseBoldSegments, signedUsd, tooltipWidth, usd } from './format.ts'
 import { computeGreeksScenarios, GREEKS_PRESETS } from './greeksScenarios.ts'
 import { filterGlossary, GLOSSARY } from '../data/glossary.ts'
 import { LESSONS, PARTS, resolveLessonId } from '../data/lessons.ts'
@@ -327,5 +327,60 @@ assert.equal(summarize(materialize(presetById('bull-call')!).slice(1), DEFAULT_M
 
 const lateSwitched = switchLegKind(stockLeg, 'call', { ...DEFAULT_MARKET, daysForward: 50 })
 assert.ok(lateSwitched.dte > 50 && lateSwitched.entry > 1, `late switch gave dte=${lateSwitched.dte} entry=${lateSwitched.entry}`)
+
+// --- Polish pass regression tests (USD unification, risk badge, BE label layout) ---
+
+// USD formatters
+assert.equal(usd(100, 0), '$100')
+assert.equal(usd(3.5, 2), '$3.50')
+assert.equal(signedUsd(3.5), '+$3.50')
+assert.equal(signedUsd(-3.5), '-$3.50')
+assert.equal(signedUsd(-0.001), '$0.00')
+assert.equal(boundUsd(Infinity), '不封顶')
+assert.equal(boundUsd(-Infinity), '亏损无上限')
+assert.equal(boundUsd(-4.99), '-$4.99')
+
+// Risk badge wording
+assert.equal(RISK_META['stock-down'].label, '承担正股下行风险')
+
+// Slope-aware breakeven label placement avoids overlapping payoff lines
+const leftWingBe = breakevenLabelLayout(300, 200, 1, 68, 780)
+assert.equal(leftWingBe.anchor, 'end')
+assert.ok(leftWingBe.x < 300 && leftWingBe.y < 200)
+const rightWingBe = breakevenLabelLayout(500, 200, -1, 68, 780)
+assert.equal(rightWingBe.anchor, 'start')
+assert.ok(rightWingBe.x > 500 && rightWingBe.y < 200)
+const nearLeftEdgeBe = breakevenLabelLayout(90, 200, 1, 68, 780)
+assert.equal(nearLeftEdgeBe.anchor, 'start')
+
+// Global USD copy check across all content datasets (no stray RMB 元 / 块钱 / 几毛 / 几分钱)
+const rmbPat = /(?<!美)元|块钱|几毛|几分钱/
+const contentStrings: [string, string][] = []
+for (const g of GLOSSARY) contentStrings.push([`glossary:${g.id}`, `${g.term} ${g.plain} ${g.example}`])
+for (const p of PRESETS) contentStrings.push([`preset:${p.id}`, `${p.name} ${p.blurb}`])
+for (const q of QUIZ) contentStrings.push([`quiz:${q.id}`, `${q.prompt} ${q.choices.join(' ')} ${q.why}`])
+for (const gp of GREEKS_PRESETS) contentStrings.push([`gpreset:${gp.id}`, `${gp.label} ${gp.note}`])
+for (const sc of atmScenarios) contentStrings.push([`gscen:${sc.id}`, `${sc.title} ${sc.explain}`])
+for (const l of LESSONS) {
+  const parts = [
+    l.title,
+    l.summary,
+    l.pitfall,
+    l.example.title,
+    ...l.example.lines,
+    l.example.result,
+    l.check.q,
+    ...l.check.choices,
+    l.check.why,
+    ...l.tryTasks.map((t) => `${t.label} ${t.takeaway}`),
+    ...(l.comparePairs ?? []).flatMap((cp) => [cp.label, cp.baseLabel, cp.compareLabel, cp.insight, ...cp.tryTasks.map((t) => `${t.label} ${t.takeaway}`)]),
+    ...l.sections.flatMap((s) => [s.h, ...s.p]),
+  ]
+  contentStrings.push([`lesson:${l.id}`, parts.join('\n')])
+}
+for (const [src, text] of contentStrings) {
+  const m = text.match(rmbPat)
+  assert.ok(!m, `stray RMB unit "${m?.[0]}" in ${src}`)
+}
 
 console.log('selftest ok', { call: call.price.toFixed(4), delta: call.delta.toFixed(4) })

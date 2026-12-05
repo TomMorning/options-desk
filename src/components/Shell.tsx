@@ -73,6 +73,13 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
             策略脉络参考 Lawrence G. McMillan《期权投资策略》。本站价格基于简化的欧式 Black-Scholes 模型估算，未计入交易佣金、保证金、买卖价差与提前行权。
           </p>
           <p>内容仅供学习与建立直觉使用，不构成任何投资或交易建议。</p>
+          <p className="footer-credit">
+            制作：不猜底的小T (
+            <a href="https://x.com/semidata_tang" target="_blank" rel="noopener noreferrer">
+              @semidata_tang
+            </a>
+            )
+          </p>
         </div>
       </footer>
       <nav className="tabbar" aria-label="底部导航">

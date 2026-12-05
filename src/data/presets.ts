@@ -17,7 +17,7 @@ export type Preset = {
 
 export const RISK_META: Record<RiskLevel, { label: string; cls: string }> = {
   capped: { label: '风险封顶', cls: 'badge badge-safe' },
-  'stock-down': { label: '持股式下跌', cls: 'badge badge-stock' },
+  'stock-down': { label: '承担正股下行风险', cls: 'badge badge-stock' },
   unlimited: { label: '亏损无上限', cls: 'badge badge-danger' },
 }
 
