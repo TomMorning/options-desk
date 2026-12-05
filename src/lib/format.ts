@@ -28,3 +28,12 @@ export function tooltipWidth(lines: string[]) {
   }, 0)
   return Math.max(156, Math.ceil(longest + 26))
 }
+
+export function parseBoldSegments(text: string): { text: string; bold: boolean }[] {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g).filter((part) => part.length > 0)
+  return parts.map((part) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4
+      ? { text: part.slice(2, -2), bold: true }
+      : { text: part, bold: false },
+  )
+}

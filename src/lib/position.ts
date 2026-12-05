@@ -2,6 +2,8 @@ import { round2 } from './format'
 import { bsGreeks, bsPrice } from './math'
 import type { Greeks, Kind, Leg, Market } from './types'
 
+export type PositionRisk = 'capped' | 'stock-down' | 'unlimited'
+
 export type Summary = {
   mtm: number
   atExpiry: number
@@ -13,6 +15,7 @@ export type Summary = {
   greeks: Greeks
   pop: number | null
   openUpside: 'profit' | 'loss' | 'flat'
+  risk: PositionRisk
   mixedExpiry: boolean
 }
 
@@ -28,13 +31,26 @@ export function optionStrikes(legs: Leg[]) {
   return [...set].sort((a, b) => a - b)
 }
 
+export function spotFromChartX(
+  vx: number,
+  padL: number,
+  padR: number,
+  width: number,
+  rangeLo: number,
+  rangeHi: number,
+) {
+  const t = (vx - padL) / (width - padL - padR)
+  return Math.min(rangeHi, Math.max(rangeLo, rangeLo + t * (rangeHi - rangeLo)))
+}
+
 export function switchLegKind(leg: Leg, nextKind: Kind, market: Market): Leg {
   if (leg.kind === nextKind) return leg
   if (nextKind === 'stock') {
     return { ...leg, kind: 'stock', strike: 0, dte: 0, entry: round2(market.spot) }
   }
   const strike = leg.kind === 'stock' || leg.strike <= 0 ? round2(market.spot) : leg.strike
-  const dte = leg.kind === 'stock' || leg.dte <= 0 ? 45 : leg.dte
+  const minDte = Math.max(45, Math.ceil(market.daysForward) + 45)
+  const dte = leg.kind === 'stock' || leg.dte <= market.daysForward ? minDte : leg.dte
   const T = Math.max(0, dte - market.daysForward) / 365
   const entry = round2(
     bsPrice({
@@ -106,6 +122,14 @@ function slopeUp(legs: Leg[]) {
   }, 0)
 }
 
+function slopeDown(legs: Leg[]) {
+  return legs.reduce((sum, leg) => {
+    if (leg.kind === 'call') return sum
+    if (leg.kind === 'stock') return sum + signOf(leg) * leg.qty
+    return sum - signOf(leg) * leg.qty
+  }, 0)
+}
+
 function portfolioGreeks(legs: Leg[], market: Market): Greeks {
   const greeks: Greeks = { delta: 0, gamma: 0, vega: 0, theta: 0, rho: 0 }
   for (const leg of legs) {
@@ -137,7 +161,7 @@ function profitProbability(legs: Leg[], market: Market) {
   const dtes = legs.filter((leg) => leg.kind !== 'stock').map((leg) => leg.dte)
   if (!dtes.length || mixedExpiry(legs)) return null
   const horizon = dtes[0]
-  const T = horizon / 365
+  const T = Math.max(0, horizon - market.daysForward) / 365
   if (T < 1e-6) return pnlAt(legs, market, market.spot, horizon) > 0 ? 1 : 0
   const sigma = Math.max(market.iv, 1e-4)
   const mean = Math.log(Math.max(market.spot, 1e-4)) + (market.r - market.q - 0.5 * sigma * sigma) * T
@@ -173,13 +197,16 @@ export function summarize(legs: Leg[], market: Market): Summary {
       greeks: ZERO_GREEKS,
       pop: null,
       openUpside: 'flat',
+      risk: 'capped',
       mixedExpiry: false,
     }
   }
   const horizon = nearestExpiry(legs)
   const net = legs.reduce((sum, leg) => sum + signOf(leg) * leg.entry * leg.qty, 0)
   const slope = slopeUp(legs)
+  const downSlope = slopeDown(legs)
   const openUpside = slope > 0.05 ? 'profit' : slope < -0.05 ? 'loss' : 'flat'
+  const risk: PositionRisk = openUpside === 'loss' ? 'unlimited' : downSlope > 0.05 ? 'stock-down' : 'capped'
   const strikes = legs.filter((leg) => leg.kind !== 'stock').map((leg) => leg.strike)
   const high = Math.max(market.spot * 4, ...(strikes.length ? strikes.map((k) => k * 3) : [market.spot * 4]), 1)
   const n = 800
@@ -197,13 +224,18 @@ export function summarize(legs: Leg[], market: Market): Summary {
   if (openUpside === 'loss') maxLoss = -Infinity
 
   const breakevens: number[] = []
+  const eps = 1e-6
   for (let i = 1; i < samples.length; i++) {
     const a = samples[i - 1]
     const b = samples[i]
-    if (a.y === 0) breakevens.push(a.s)
-    if ((a.y < 0 && b.y > 0) || (a.y > 0 && b.y < 0)) {
+    if ((a.y < -eps && b.y > eps) || (a.y > eps && b.y < -eps)) {
       const t = a.y / (a.y - b.y)
       breakevens.push(a.s + t * (b.s - a.s))
+    } else if (Math.abs(a.y) <= eps && Math.abs(b.y) > eps) {
+      const prev = i >= 2 ? samples[i - 2].y : 0
+      if ((prev < -eps && b.y > eps) || (prev > eps && b.y < -eps)) {
+        breakevens.push(a.s)
+      }
     }
   }
   const compact: number[] = []
@@ -222,6 +254,7 @@ export function summarize(legs: Leg[], market: Market): Summary {
     greeks: portfolioGreeks(legs, market),
     pop: profitProbability(legs, market),
     openUpside,
+    risk,
     mixedExpiry: mixedExpiry(legs),
   }
 }

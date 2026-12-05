@@ -301,7 +301,7 @@ p { margin: 0 0 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 16px; height: 2.5px; display: inline-block; background: #1c1b18; border-radius: 2px; }
 .swatch.mark { background: transparent; height: 0; border-top: 2px dashed var(--amber); }
-.swatch.ghost { background: transparent; height: 0; border-top: 2px dotted #6c655a; }
+.swatch.ghost { background: transparent; height: 0; border-top: 2.5px dashed var(--accent); }
 
 .chart-wrap svg { width: 100%; height: auto; display: block; touch-action: none; cursor: ew-resize; }
 .grid-line { stroke: rgba(28, 27, 24, 0.08); stroke-width: 1; }
@@ -313,7 +313,7 @@ p { margin: 0 0 12px; }
 .axis-label { fill: var(--muted); font-size: 12px; font-family: var(--mono); }
 .line-exp { fill: none; stroke: #1c1b18; stroke-width: 2.5; stroke-linejoin: round; }
 .line-mark { fill: none; stroke: var(--amber); stroke-width: 2; stroke-dasharray: 6 4; }
-.line-ghost { fill: none; stroke: #6c655a; stroke-width: 1.8; stroke-dasharray: 3 4; }
+.line-ghost { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: 7 6; }
 .spot-line { stroke: rgba(196, 106, 27, 0.45); stroke-width: 1.2; }
 .spot-dot { fill: var(--amber); stroke: #fff; stroke-width: 1.5; }
 .hover-line { stroke: rgba(28, 27, 24, 0.28); stroke-width: 1; }

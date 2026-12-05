@@ -3,8 +3,8 @@ import { materialize, PRESETS, presetById } from '../data/presets.ts'
 import { recommend, type Stance } from '../data/decide.ts'
 import { DEFAULT_MARKET } from './market.ts'
 import { bsGreeks, normCdf } from './math.ts'
-import { optionStrikes, pnlAt, summarize, switchLegKind } from './position.ts'
-import { tooltipWidth } from './format.ts'
+import { optionStrikes, pnlAt, spotFromChartX, summarize, switchLegKind } from './position.ts'
+import { parseBoldSegments, tooltipWidth } from './format.ts'
 import { computeGreeksScenarios, GREEKS_PRESETS } from './greeksScenarios.ts'
 import { filterGlossary, GLOSSARY } from '../data/glossary.ts'
 import { LESSONS, PARTS, resolveLessonId } from '../data/lessons.ts'
@@ -225,5 +225,107 @@ assert.ok(
   answerCounts[0] >= 4 && answerCounts[1] >= 4 && answerCounts[2] >= 4,
   `quiz answers must be evenly distributed, got ${JSON.stringify(answerCounts)}`,
 )
+
+// --- Final-review regression tests (Critical & Important fixes) ---
+
+// #1: Inline bold parser strips ** cleanly and all lessons have balanced **
+const boldSegs = parseBoldSegments('前面**重点词**后面')
+assert.deepEqual(boldSegs, [
+  { text: '前面', bold: false },
+  { text: '重点词', bold: true },
+  { text: '后面', bold: false },
+])
+for (const lesson of LESSONS) {
+  for (const sec of lesson.sections) {
+    for (const para of sec.p) {
+      const segs = parseBoldSegments(para)
+      for (const seg of segs) {
+        assert.ok(!seg.text.includes('**'), `unbalanced ** in ${lesson.id}: ${para}`)
+      }
+    }
+  }
+}
+
+// #2: Frozen drag range never runs away exponentially at right edge (t = 0.85)
+let draggedSpot = 100
+const frozenLo = 72
+const frozenHi = 128
+for (let i = 0; i < 15; i++) {
+  draggedSpot = spotFromChartX(68 + 0.85 * (800 - 68 - 20), 68, 20, 800, frozenLo, frozenHi)
+}
+assert.ok(Math.abs(draggedSpot - (frozenLo + 0.85 * (frozenHi - frozenLo))) < 1e-6, `drag runaway: ${draggedSpot}`)
+
+// #4: GreeksBench short-option & boundary explanations must be financially accurate
+const shortPutScen = computeGreeksScenarios(
+  { spot: 100, strike: 100, dte: 45, iv: 0.25, r: 0.03, q: 0, kind: 'put' },
+  'short',
+  100,
+)
+assert.ok(!shortPutScen.find((s) => s.id === 'spot-up-5')!.explain.includes('越涨赚得越快'))
+assert.ok(!shortPutScen.find((s) => s.id === 'up-iv-crush')!.explain.includes('不利的价格波动'))
+
+const shortCallScen = computeGreeksScenarios(
+  { spot: 100, strike: 100, dte: 45, iv: 0.25, r: 0.03, q: 0, kind: 'call' },
+  'short',
+  100,
+)
+assert.ok(!shortCallScen.find((s) => s.id === 'spot-down-5')!.explain.includes('加速'))
+
+const lowIvLongCall = computeGreeksScenarios(
+  { spot: 100, strike: 100, dte: 45, iv: 0.05, r: 0.03, q: 0, kind: 'call' },
+  'long',
+  100,
+)
+assert.ok(!lowIvLongCall.find((s) => s.id === 'iv-drop-15')!.explain.includes('卖方'))
+
+const deepItmLongPut = computeGreeksScenarios(
+  { spot: 80, strike: 120, dte: 180, iv: 0.2, r: 0.05, q: 0, kind: 'put' },
+  'long',
+  100,
+)
+assert.ok(!deepItmLongPut.find((s) => s.id === 'pass-7d')!.explain.includes('卖方'))
+
+// #5: Lesson numerical & copy consistency
+const l3 = LESSONS.find((l) => l.id === 'price-drivers')!
+assert.equal(l3.table!.rows.length, 5)
+assert.ok(l3.table!.caption.includes('五个'), `L3 caption mismatch: ${l3.table!.caption}`)
+const l7 = LESSONS.find((l) => l.id === 'verticals')!
+assert.ok(!l7.tryTasks.some((t) => t.takeaway.includes('5.14')), 'L7 should use 4.99 not 5.14')
+assert.ok(eqLesson.comparePairs!.every((p) => p.tryTasks && p.tryTasks.length >= 2), 'L8 pairs need pair-specific tryTasks')
+assert.ok(!presetById('long-straddle')!.blurb.includes('两倍成本'))
+const l1 = LESSONS.find((l) => l.id === 'what-is')!
+assert.ok(!l1.example.lines.some((line) => line.includes('翻倍')))
+const l5 = LESSONS.find((l) => l.id === 'protective-put')!
+assert.ok(!l5.tryTasks.some((t) => t.takeaway.includes('腰斩')))
+
+// #6: Put S=0 pricing, remaining-time POP, flat-zero breakeven dedup
+const putAtZero = bsGreeks({ S: 0, K: 100, T: 90 / 365, sigma: 0.25, r: 0.03, q: 0, kind: 'put' })
+assert.ok(Math.abs(putAtZero.price - 100 * Math.exp(-0.03 * (90 / 365))) < 1e-6, `putAtZero=${putAtZero.price}`)
+const putCalendar: Leg[] = [
+  { id: 'sp', side: 'short', kind: 'put', qty: 1, strike: 100, entry: 2.75, dte: 30 },
+  { id: 'lp', side: 'long', kind: 'put', qty: 1, strike: 100, entry: 4.59, dte: 90 },
+]
+const putCalSum = summarize(putCalendar, DEFAULT_MARKET)
+assert.ok(putCalSum.maxLoss > -5, `put calendar maxLoss should not explode at S=0, got ${putCalSum.maxLoss}`)
+
+const otmCall: Leg[] = [{ id: 'oc', side: 'long', kind: 'call', qty: 1, strike: 105, entry: 1.74, dte: 45 }]
+const popDay0 = summarize(otmCall, DEFAULT_MARKET).pop!
+const popDay43 = summarize(otmCall, { ...DEFAULT_MARKET, daysForward: 43 }).pop!
+const popDay45 = summarize(otmCall, { ...DEFAULT_MARKET, daysForward: 45 }).pop!
+assert.ok(popDay43 < popDay0 * 0.5, `POP should shrink near expiry: day0=${popDay0} day43=${popDay43}`)
+assert.equal(popDay45, 0)
+
+const zeroEntryCall: Leg[] = [{ id: 'zc', side: 'long', kind: 'call', qty: 1, strike: 100, entry: 0, dte: 45 }]
+assert.ok(summarize(zeroEntryCall, DEFAULT_MARKET).breakevens.length <= 2, 'flat zero plateau must not flood breakevens')
+
+// #7: Dynamic risk classification & switchLegKind with daysForward >= 45
+assert.equal(summarize(materialize(presetById('long-call')!), DEFAULT_MARKET).risk, 'capped')
+assert.equal(summarize(materialize(presetById('synthetic-long')!), DEFAULT_MARKET).risk, 'stock-down')
+assert.equal(summarize(materialize(presetById('covered-call')!), DEFAULT_MARKET).risk, 'stock-down')
+assert.equal(summarize(materialize(presetById('covered-call')!).slice(1), DEFAULT_MARKET).risk, 'unlimited')
+assert.equal(summarize(materialize(presetById('bull-call')!).slice(1), DEFAULT_MARKET).risk, 'unlimited')
+
+const lateSwitched = switchLegKind(stockLeg, 'call', { ...DEFAULT_MARKET, daysForward: 50 })
+assert.ok(lateSwitched.dte > 50 && lateSwitched.entry > 1, `late switch gave dte=${lateSwitched.dte} entry=${lateSwitched.entry}`)
 
 console.log('selftest ok', { call: call.price.toFixed(4), delta: call.delta.toFixed(4) })

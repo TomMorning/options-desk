@@ -14,7 +14,16 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
 
   return (
     <div className="app">
-      <a className="skip" href="#content">
+      <a
+        className="skip"
+        href="#content"
+        onClick={(event) => {
+          event.preventDefault()
+          const target = document.getElementById('content')
+          target?.focus()
+          target?.scrollIntoView()
+        }}
+      >
         跳到正文
       </a>
       <header className="topbar">
@@ -55,7 +64,7 @@ export function Shell({ route, children }: { route: string; children: ReactNode 
           </div>
         </div>
       </header>
-      <main id="content" className="page">
+      <main id="content" className="page" tabIndex={-1}>
         {children}
       </main>
       <footer className="footer">

@@ -70,7 +70,7 @@ function HeroCompare() {
         scale={LOT}
         showMarkLine={false}
         ghost={{ legs: stockLegs, market, label: '买 100 股' }}
-        onSpot={setSpot}
+        onSpot={(value) => setSpot(Math.min(135, Math.max(65, value)))}
         label="买股票与买看涨期权到期盈亏对比图"
       />
 

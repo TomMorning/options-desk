@@ -136,7 +136,7 @@ export const PRESETS: Preset[] = [
     name: '买入跨式',
     group: '波动',
     risk: 'capped',
-    blurb: '同一行权价同时买看涨和看跌。不猜方向，赌大涨或大跌冲出两倍成本。',
+    blurb: '同一行权价同时买看涨和看跌。不猜方向，赌大涨或大跌覆盖两份权利金成本。',
     legs: [opt('long', 'call', 100, 45), opt('long', 'put', 100, 45)],
   },
   {

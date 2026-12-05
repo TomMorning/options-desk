@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { LESSONS, PARTS, lessonById, type Lesson } from '../data/lessons'
 import { materialize, presetById } from '../data/presets'
-import { signed } from '../lib/format'
+import { parseBoldSegments, signed } from '../lib/format'
 import { DEFAULT_MARKET } from '../lib/market'
 import { expiryLabel, nearestExpiry, pnlAt } from '../lib/position'
 import type { Leg, Market } from '../lib/types'
@@ -131,7 +131,9 @@ function Article({ lesson }: { lesson: Lesson }) {
               <h2>{section.h}</h2>
               {section.p.map((paragraph) => (
                 <p key={paragraph} style={{ whiteSpace: 'pre-line' }}>
-                  {paragraph}
+                  {parseBoldSegments(paragraph).map((seg, si) =>
+                    seg.bold ? <strong key={si}>{seg.text}</strong> : <span key={si}>{seg.text}</span>,
+                  )}
                 </p>
               ))}
             </section>
@@ -160,8 +162,8 @@ function Article({ lesson }: { lesson: Lesson }) {
               <tbody>
                 {lesson.table.rows.map((row) => (
                   <tr key={row.join('|')}>
-                    {row.map((cell) => (
-                      <td key={cell}>{cell}</td>
+                    {row.map((cell, ci) => (
+                      <td key={ci}>{cell}</td>
                     ))}
                   </tr>
                 ))}
@@ -275,10 +277,11 @@ function LessonLab({ lesson }: { lesson: Lesson }) {
 
   const exp = pnlAt(legs, market, spot, nearestExpiry(legs))
   const mark = pnlAt(legs, market, spot, daysForward)
-  const showNowPnl = !pair && (daysForward > 0 || Math.abs(iv - DEFAULT_MARKET.iv) > 0.001)
+  const showNowPnl = !pair
+  const tasks = pair ? pair.tryTasks : lesson.tryTasks
 
   function applyTask(idx: number) {
-    const task = lesson.tryTasks[idx]
+    const task = tasks[idx]
     setActiveTask(idx)
     setSpot(task.spot ?? 100)
     setDaysForward(task.daysForward ?? 0)
@@ -297,7 +300,7 @@ function LessonLab({ lesson }: { lesson: Lesson }) {
       <div className="ticket-top">
         <div>
           <p className="eyebrow">互动图解 · {pair ? pair.baseLabel : preset.name}</p>
-          <p>{pair ? `灰虚线对照：${pair.compareLabel}` : preset.blurb}</p>
+          <p>{pair ? `绿虚线对照：${pair.compareLabel}` : preset.blurb}</p>
         </div>
         <div style={{ textAlign: 'right' }}>
           <strong className={`big-num ${exp >= 0 ? 'good' : 'bad'}`}>{signed(exp)}</strong>
@@ -349,12 +352,12 @@ function LessonLab({ lesson }: { lesson: Lesson }) {
         showMarkLine={!pair}
         onSpot={(value) => {
           setActiveTask(null)
-          setSpot(value)
+          setSpot(Math.min(140, Math.max(60, value)))
         }}
       />
 
       <div className="try-tasks">
-        {lesson.tryTasks.map((task, idx) => (
+        {tasks.map((task, idx) => (
           <button
             key={task.label}
             type="button"
@@ -372,7 +375,7 @@ function LessonLab({ lesson }: { lesson: Lesson }) {
       </div>
 
       {pair && activeTask === null && <p className="task-takeaway">{pair.insight}</p>}
-      {activeTask !== null && <p className="task-takeaway">观察重点：{lesson.tryTasks[activeTask].takeaway}</p>}
+      {activeTask !== null && <p className="task-takeaway">观察重点：{tasks[activeTask].takeaway}</p>}
 
       <div className="sliders">
         <label className="slider">

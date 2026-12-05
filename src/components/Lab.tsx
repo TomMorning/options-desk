@@ -25,7 +25,11 @@ function Num(props: {
         min={props.min}
         max={props.max}
         onChange={(event) => {
-          if (Number.isFinite(event.target.valueAsNumber)) props.onChange(event.target.valueAsNumber)
+          let next = event.target.valueAsNumber
+          if (!Number.isFinite(next)) return
+          if (props.min !== undefined) next = Math.max(props.min, next)
+          if (props.max !== undefined) next = Math.min(props.max, next)
+          props.onChange(next)
         }}
       />
     </label>
@@ -50,11 +54,14 @@ export function Lab({ routePreset }: { routePreset: string }) {
   }, [routePreset, presetId])
 
   const preset = presetById(presetId)
-  const summary = summarize(legs, market)
   const scale = lot ? 100 : 1
   const unitText = lot ? '1 张（100 股）' : '每股'
   const maxDte = Math.max(30, ...legs.map((leg) => leg.dte))
   const nearDte = nearestExpiry(legs)
+  const timeLimit = nearDte > 0 ? nearDte : maxDte
+  const effectiveDays = Math.min(market.daysForward, timeLimit)
+  const activeMarket = effectiveDays === market.daysForward ? market : { ...market, daysForward: effectiveDays }
+  const summary = summarize(legs, activeMarket)
   const showScale = (n: number) => (n === Infinity || n === -Infinity ? n : n * scale)
 
   function patch(id: string, partial: Partial<Leg>) {
@@ -62,7 +69,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
   }
 
   function changeKind(id: string, nextKind: Kind) {
-    setLegs((list) => list.map((leg) => (leg.id === id ? switchLegKind(leg, nextKind, market) : leg)))
+    setLegs((list) => list.map((leg) => (leg.id === id ? switchLegKind(leg, nextKind, activeMarket) : leg)))
   }
 
   function reload() {
@@ -75,21 +82,23 @@ export function Lab({ routePreset }: { routePreset: string }) {
 
   function align(leg: Leg) {
     if (leg.kind === 'stock') {
-      patch(leg.id, { entry: round2(market.spot) })
+      patch(leg.id, { entry: round2(activeMarket.spot) })
       return
     }
-    const T = Math.max(0, leg.dte - market.daysForward) / 365
+    const T = Math.max(0, leg.dte - activeMarket.daysForward) / 365
     const entry =
       T <= 1e-8
-        ? round2(leg.kind === 'call' ? Math.max(market.spot - leg.strike, 0) : Math.max(leg.strike - market.spot, 0))
+        ? round2(
+            leg.kind === 'call' ? Math.max(activeMarket.spot - leg.strike, 0) : Math.max(leg.strike - activeMarket.spot, 0),
+          )
         : round2(
             bsPrice({
-              S: market.spot,
+              S: activeMarket.spot,
               K: leg.strike,
               T,
-              sigma: market.iv,
-              r: market.r,
-              q: market.q,
+              sigma: activeMarket.iv,
+              r: activeMarket.r,
+              q: activeMarket.q,
               kind: leg.kind,
             }),
           )
@@ -97,26 +106,28 @@ export function Lab({ routePreset }: { routePreset: string }) {
   }
 
   function addLeg() {
-    const strike = round2(market.spot)
+    const strike = round2(activeMarket.spot)
+    const dte = Math.max(45, Math.ceil(activeMarket.daysForward) + 45)
+    const T = Math.max(0, dte - activeMarket.daysForward) / 365
     const entry = round2(
       bsPrice({
-        S: market.spot,
+        S: activeMarket.spot,
         K: strike,
-        T: 45 / 365,
-        sigma: market.iv,
-        r: market.r,
-        q: market.q,
+        T,
+        sigma: activeMarket.iv,
+        r: activeMarket.r,
+        q: activeMarket.q,
         kind: 'call',
       }),
     )
     setLegs((list) => [
       ...list,
-      { id: crypto.randomUUID(), side: 'long', kind: 'call', qty: 1, strike, entry, dte: 45 },
+      { id: crypto.randomUUID(), side: 'long', kind: 'call', qty: 1, strike, entry, dte },
     ])
   }
 
   const netLabel = summary.hasStock ? '净投入资金（含股票）' : summary.net >= 0 ? '开仓净支出' : '开仓净收权利金'
-  const riskBadge = preset ? RISK_META[preset.risk] : null
+  const riskBadge = legs.length ? RISK_META[summary.risk] : null
 
   return (
     <div className="lab">
@@ -173,9 +184,9 @@ export function Lab({ routePreset }: { routePreset: string }) {
           {legs.length ? (
             <PayoffChart
               legs={legs}
-              market={market}
+              market={activeMarket}
               scale={scale}
-              onSpot={(spot) => setMarket((m) => ({ ...m, spot }))}
+              onSpot={(spot) => setMarket((m) => ({ ...m, spot: Math.min(180, Math.max(40, spot)) }))}
               ghost={ghost}
               label={`${preset?.name ?? '自定义策略'}盈亏图`}
             />
@@ -192,7 +203,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
             </button>
             <button
               type="button"
-              onClick={() => setMarket((m) => ({ ...m, daysForward: Math.min(maxDte, m.daysForward + 14) }))}
+              onClick={() => setMarket((m) => ({ ...m, daysForward: Math.min(timeLimit, m.daysForward + 14) }))}
             >
               横盘 +14 天
             </button>
@@ -219,7 +230,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
             <button
               type="button"
               onClick={() =>
-                setGhost({ legs: legs.map((leg) => ({ ...leg })), market: { ...market }, label: '旧参数对照' })
+                setGhost({ legs: legs.map((leg) => ({ ...leg })), market: { ...activeMarket }, label: '旧参数对照' })
               }
             >
               钉住当前曲线作对比
@@ -250,14 +261,14 @@ export function Lab({ routePreset }: { routePreset: string }) {
             </label>
             <label className="slider">
               <span>
-                时间推进 <b>已过 {market.daysForward} 天</b>
+                时间推进 <b>已过 {effectiveDays} 天</b>
               </span>
               <input
                 type="range"
                 min={0}
-                max={maxDte}
+                max={timeLimit}
                 step={1}
-                value={Math.min(maxDte, market.daysForward)}
+                value={effectiveDays}
                 onChange={(event) => setMarket((m) => ({ ...m, daysForward: Number(event.target.value) }))}
               />
             </label>
@@ -326,8 +337,11 @@ export function Lab({ routePreset }: { routePreset: string }) {
               风险警示：股价暴涨时亏损无上限。图表最右侧只是坐标画到头了，真实亏损还会继续扩大。
             </p>
           )}
-          {summary.openUpside === 'profit' && (
+          {summary.openUpside === 'profit' && summary.risk === 'capped' && (
             <p className="info-banner">上涨盈利不封顶，最大亏损已锁死；需要股价走出足够涨幅覆盖成本。</p>
+          )}
+          {summary.openUpside === 'profit' && summary.risk === 'stock-down' && (
+            <p className="info-banner">上涨盈利不封顶，但股价下跌时仍会承受类似直接持股的亏损。</p>
           )}
 
           <div className="metric">
@@ -410,7 +424,7 @@ export function Lab({ routePreset }: { routePreset: string }) {
               <Num label="到期天数" value={leg.dte} step={1} min={1} max={800} onChange={(dte) => patch(leg.id, { dte })} />
             )}
             <button type="button" className="btn-tiny" onClick={() => align(leg)}>
-              按模型重算权利金
+              {leg.kind === 'stock' ? '设为当前股价' : '按模型重算权利金'}
             </button>
             <button
               type="button"

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { signed, tooltipWidth } from '../lib/format'
-import { nearestExpiry, optionStrikes, pnlAt, spotGrid, summarize } from '../lib/position'
+import { nearestExpiry, optionStrikes, pnlAt, spotFromChartX, spotGrid, summarize } from '../lib/position'
 import type { Leg, Market } from '../lib/types'
 
 export type ChartGhost = {
@@ -94,6 +94,7 @@ export function PayoffChart({
   const uid = useId().replace(/:/g, '')
   const hatchId = `loss-hatch-${uid}`
   const svgRef = useRef<SVGSVGElement>(null)
+  const dragRangeRef = useRef<[number, number] | null>(null)
   const [hover, setHover] = useState<number | null>(null)
 
   const xs = spotGrid(legs, market.spot)
@@ -120,13 +121,13 @@ export function PayoffChart({
   const xOf = (s: number) => PAD_L + ((s - lo) / (hi - lo)) * (W - PAD_L - PAD_R)
   const yOf = (v: number) => PAD_T + ((max - v) / (max - min)) * (H - PAD_T - PAD_B)
 
-  function spotFromEvent(clientX: number) {
+  function spotFromEvent(clientX: number, range?: [number, number] | null) {
     const svg = svgRef.current
     if (!svg) return market.spot
     const rect = svg.getBoundingClientRect()
     const vx = ((clientX - rect.left) / rect.width) * W
-    const t = (vx - PAD_L) / (W - PAD_L - PAD_R)
-    return Math.min(hi, Math.max(lo, lo + t * (hi - lo)))
+    const [rLo, rHi] = range ?? [lo, hi]
+    return spotFromChartX(vx, PAD_L, PAD_R, W, rLo, rHi)
   }
 
   const active = hover ?? market.spot
@@ -167,17 +168,27 @@ export function PayoffChart({
         aria-label={`${label}，标的价格 ${market.spot.toFixed(1)}，到期盈亏 ${signed(pnlAt(legs, market, market.spot, expH) * scale)}`}
         onPointerDown={(event) => {
           if (!onSpot) return
+          dragRangeRef.current = [lo, hi]
           event.currentTarget.setPointerCapture(event.pointerId)
-          const spot = spotFromEvent(event.clientX)
+          const spot = spotFromEvent(event.clientX, dragRangeRef.current)
           onSpot(spot)
           setHover(spot)
         }}
         onPointerMove={(event) => {
-          const spot = spotFromEvent(event.clientX)
+          const isDragging = Boolean(onSpot && event.currentTarget.hasPointerCapture(event.pointerId))
+          const spot = spotFromEvent(event.clientX, isDragging ? dragRangeRef.current : null)
           setHover(spot)
-          if (onSpot && event.currentTarget.hasPointerCapture(event.pointerId)) onSpot(spot)
+          if (isDragging && onSpot) onSpot(spot)
         }}
-        onPointerLeave={() => setHover(null)}
+        onPointerUp={() => {
+          dragRangeRef.current = null
+        }}
+        onPointerCancel={() => {
+          dragRangeRef.current = null
+        }}
+        onPointerLeave={() => {
+          if (!dragRangeRef.current) setHover(null)
+        }}
       >
         <defs>
           <pattern id={hatchId} width="7" height="7" patternUnits="userSpaceOnUse">
@@ -210,9 +221,9 @@ export function PayoffChart({
 
         <path d={bandPath(xs, exp, true, xOf, yOf)} className="band-up" />
         <path d={bandPath(xs, exp, false, xOf, yOf)} fill={`url(#${hatchId})`} />
-        {ghostYs && <path d={linePath(xs, ghostYs, xOf, yOf)} className="line-ghost" />}
         {mark && <path d={linePath(xs, mark, xOf, yOf)} className="line-mark" />}
         <path d={linePath(xs, exp, xOf, yOf)} className="line-exp" />
+        {ghostYs && <path d={linePath(xs, ghostYs, xOf, yOf)} className="line-ghost" />}
 
         {breakevens.map((be, idx) => {
           const bx = xOf(be)

@@ -49,7 +49,14 @@ export function bsGreeks(input: BSInput): BSResult {
   const { K, sigma, r, q, kind } = input
   const S = input.S
   const T = input.T
-  if (!(S > 0) || !(K > 0)) return empty()
+  if (!(K > 0)) return empty()
+
+  if (!(S > 0)) {
+    if (kind === 'call') return empty(0)
+    const df = T > 1e-8 ? Math.exp(-r * T) : 1
+    const delta = T > 1e-8 ? -Math.exp(-q * T) : -1
+    return { ...empty(K * df), delta }
+  }
 
   if (T <= 1e-8) {
     const callItm = S > K
