@@ -8,6 +8,7 @@ import { tooltipWidth } from './format.ts'
 import { computeGreeksScenarios, GREEKS_PRESETS } from './greeksScenarios.ts'
 import { filterGlossary, GLOSSARY } from '../data/glossary.ts'
 import { LESSONS, PARTS, resolveLessonId } from '../data/lessons.ts'
+import { QUIZ } from '../data/quiz.ts'
 import type { Leg } from './types.ts'
 
 assert.ok(Math.abs(normCdf(0) - 0.5) < 1e-6)
@@ -207,5 +208,22 @@ for (const pair of eqLesson.comparePairs) {
     assert.ok(Math.abs(y1 - y2) < 0.06, `${pair.label} mismatch at ${s}: ${y1} vs ${y2}`)
   }
 }
+
+// 15-question scenario quiz: balanced answer distribution & valid lesson/preset links
+assert.equal(QUIZ.length, 15)
+const quizIds = new Set(QUIZ.map((q) => q.id))
+assert.equal(quizIds.size, QUIZ.length, 'quiz ids must be unique')
+const answerCounts = [0, 0, 0]
+for (const q of QUIZ) {
+  assert.equal(q.choices.length, 3, `${q.id} should have 3 choices`)
+  assert.ok(q.answer >= 0 && q.answer < 3, `${q.id} answer out of bounds`)
+  answerCounts[q.answer]++
+  assert.ok(LESSONS.some((l) => l.id === q.lessonId), `${q.id} invalid lessonId ${q.lessonId}`)
+  if (q.presetId) assert.ok(presetById(q.presetId), `${q.id} invalid presetId ${q.presetId}`)
+}
+assert.ok(
+  answerCounts[0] >= 4 && answerCounts[1] >= 4 && answerCounts[2] >= 4,
+  `quiz answers must be evenly distributed, got ${JSON.stringify(answerCounts)}`,
+)
 
 console.log('selftest ok', { call: call.price.toFixed(4), delta: call.delta.toFixed(4) })
